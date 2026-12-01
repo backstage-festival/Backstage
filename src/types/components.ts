@@ -439,3 +439,17 @@ export interface PassFrameProps {
   children: ReactNode;
   testID?: string;
 }
+
+/* ------------------------------------------------------------------ */
+/* C13 · DatasetRow (S02)                                               */
+/* ------------------------------------------------------------------ */
+
+export type DatasetRowState = "missing" | "stale" | "waiting" | "downloading" | "done" | "failed";
+
+export interface DatasetRowProps {
+  name: string; // „Mapa terenu”
+  meta: string; // „11,5 / 18 MB · ok. 20 s”
+  state: DatasetRowState;
+  /** 0–1, bar under the meta line ('downloading', 'failed'). */
+  progress?: number;
+}
