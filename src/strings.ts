@@ -682,7 +682,6 @@ export const strings = {
       title: "Pobieranie niemożliwe",
       body: "Pobrane zbiory działają. Resztę pobierzesz, gdy wróci sieć.",
       action: "Pobierz samo, gdy wróci zasięg",
-      // TODO(part C): auto-download when the network is back.
       actionDisabled: "Ta opcja jeszcze nie działa.",
     },
     loadFailed: {
@@ -690,6 +689,53 @@ export const strings = {
       title: "Nie udało się wczytać zbiorów",
       body: "Dane w telefonie są bezpieczne. Spróbuj jeszcze raz.",
       retry: "Spróbuj ponownie",
+    },
+  },
+
+  /** S02 part C: ConnectionBar while downloading, auto-download, TalkBack announcements. */
+  dataPack: {
+    bar: {
+      /** E02b: „Pobieranie danych 2/5”. */
+      downloading: "Pobieranie danych",
+      a11y: (done: number, total: number) => `Pobieranie danych: ${done} z ${total}.`,
+    },
+    /** Offline variant, armed – not on the boards. */
+    autoStart: {
+      disarm: "Nie pobieraj samo",
+      armedCaption: "Pobieranie ruszy samo, gdy wróci zasięg",
+    },
+    /** Grammatical gender of the dataset names, for „pobrany / pobrana / pobrane”. */
+    datasetGender: {
+      lineup: "m",
+      map: "f",
+      stops: "pl",
+      departures: "pl",
+      weather: "f",
+    },
+    announce: {
+      started: "Pobieranie rozpoczęte.",
+      datasetDone: (name: string, gender: "m" | "f" | "pl", done: number, total: number) =>
+        `${name} ${gender === "m" ? "pobrany" : gender === "f" ? "pobrana" : "pobrane"}. ${done} z ${total} gotowe.`,
+      progress: (name: string, percent: number) => `${name}: ${percent} procent.`,
+      stopped: "Pobieranie przerwane. Pobrane zbiory zostały w telefonie.",
+      complete: "Wszystkie zbiory pobrane. Gotowe do pracy offline.",
+    },
+  },
+
+  /** TEMP until #32: dev panel on S02 (only in __DEV__ builds). */
+  dev: {
+    title: "Dev",
+    failAtMap: "Zerwij przy mapie",
+    slow: "Wolno",
+    fast: "Szybko",
+    goOffline: "Offline",
+    goOnline: "Online",
+    resetMock: "Reset mocka",
+    a11y: {
+      failAtMap: "Dev: zerwij połączenie przy pobieraniu mapy",
+      speed: (fast: boolean) => (fast ? "Dev: szybkie pobieranie, 2 MB na sekundę" : "Dev: wolne pobieranie, 0,3 MB na sekundę"),
+      network: (online: boolean) => (online ? "Dev: przełącz na offline" : "Dev: przełącz na online"),
+      resetMock: "Dev: przywróć mock do stanu startowego",
     },
   },
 } as const;

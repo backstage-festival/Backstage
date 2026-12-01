@@ -106,12 +106,19 @@ export interface NowPassProps {
 
 export type ConnectionBarState = "online" | "offline" | "syncing" | "noData";
 
+/** What „syncing” means: sending queued messages or downloading the event datasets (S02). */
+export type ConnectionBarSyncKind = "messages" | "datasets";
+
 export interface ConnectionBarProps {
   state: ConnectionBarState;
   detail: string; // „Dane z 14:05”
   queued: number;
   syncProgress?: { done: number; total: number };
   trailing?: string; // „Odświeżę sam”
+  /** Default "messages" („Wysyłanie 3 wiadomości”); "datasets" = „Pobieranie danych 2/5” (E02b). */
+  syncKind?: ConnectionBarSyncKind;
+  /** Default true. false = no live region – the screen announces on its own (S02 modal). */
+  announce?: boolean;
   testID?: string;
 }
 
