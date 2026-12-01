@@ -429,11 +429,18 @@ export interface TextFieldProps {
 /* PassFrame – laminate pass shell (C01 NowPass, C08 tent, S01)          */
 /* ------------------------------------------------------------------ */
 
+/** Band colour of the pass: ink (default) or success (S02 / E02c „5/5 zbiorów”). */
+export type PassBandTone = "ink" | "success";
+
 export interface PassFrameProps {
   band: string; // „All access”
   bandTrailing?: string; // „2–4.07.2027”
   /** Band label font: condensed (S01 „ALL ACCESS”) or mono (tent, default). Trailing label is always mono. */
   bandLook?: "condensed" | "mono";
+  /** Ink band with laminate text (default) or success band with dark text (E02c). */
+  bandTone?: PassBandTone;
+  /** Icon before the band label, in the band text colour (E02c: ✓). */
+  bandIcon?: IconName;
   /** One TalkBack stop for the whole pass when set (S01); otherwise children are read. */
   accessibilityLabel?: string;
   children: ReactNode;
@@ -448,8 +455,16 @@ export type DatasetRowState = "missing" | "stale" | "waiting" | "downloading" | 
 
 export interface DatasetRowProps {
   name: string; // „Mapa terenu”
-  meta: string; // „11,5 / 18 MB · ok. 20 s”
+  meta: string; // „11,5 / 18 MB”
+  /** E02b: „ok. 20 s” after the meta – stays lowercase, unlike the meta. */
+  metaTail?: string;
   state: DatasetRowState;
   /** 0–1, bar under the meta line ('downloading', 'failed'). */
   progress?: number;
+  icon: IconName;
+  /** „64%” on the right – 'downloading' only. */
+  percent?: string;
+  /** The whole row is one TalkBack stop: „Mapa terenu, 18 MB, pobrano 64 procent”. */
+  accessibilityLabel: string;
+  testID?: string;
 }

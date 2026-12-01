@@ -575,4 +575,121 @@ export const strings = {
       forgotHint: "Otwiera stronę resetu hasła",
     },
   },
+
+  /** S02 · Przygotuj się (E02a–c, E10d). Sizes come formatted („0,3”, „11,5”). */
+  prepare: {
+    title: "Przygotuj się",
+    body: {
+      start:
+        "Pobierz dane, póki masz sieć: line-up (listę koncertów), mapę terenu, przystanki, odjazdy i pogodę. Na terenie stoczni zasięg potrafi zniknąć na długo.",
+      downloading: "Pobieranie trwa też po zamknięciu okna. Nie wyłączaj Wi-Fi.",
+    },
+    close: "Zamknij",
+    closeWhileDownloading: "Zamknij, pobieranie trwa dalej",
+    megabytes: (value: string) => `${value} MB`,
+    progressBytes: (done: string, total: string) => `${done} / ${total} MB`,
+    dataset: {
+      lineup: "Line-up",
+      map: "Mapa terenu",
+      stops: "Przystanki",
+      departures: "Odjazdy",
+      weather: "Pogoda",
+    },
+    /** „przy …” – the dataset in the locative case (E10d banner). */
+    datasetLocative: {
+      lineup: "line-upie",
+      map: "mapie terenu",
+      stops: "przystankach",
+      departures: "odjazdach",
+      weather: "pogodzie",
+    },
+    /**
+     * TODO(#32): the timetable range and the forecast length are not in DatasetInfo
+     * (only validTo) – fixed until the dataset manifest carries them.
+     */
+    datasetExtra: {
+      departures: "rozkład 2–4.07",
+      weather: "prognoza 3 dni",
+    },
+    meta: {
+      notDownloaded: "nie pobrano",
+      downloadedAt: (when: string) => `pobrano ${when}`,
+      interruptedAt: (progress: string) => `przerwano przy ${progress}`,
+      today: (time: string) => `dziś ${time}`,
+      dateTime: (date: string, time: string) => `${date}, ${time}`,
+      day: (day: number, month: string) => `${day}.${month}`,
+      etaSeconds: (seconds: number) => `ok. ${seconds} s`,
+      etaMinutes: (minutes: number) => `ok. ${minutes} min`,
+    },
+    /** Right column of DatasetRow (C13). Uppercase comes from the text style. */
+    row: {
+      waiting: "Czeka",
+      stale: "Stare",
+      failed: "Błąd",
+      missing: "–",
+      percent: (n: number) => `${n}%`,
+    },
+    a11y: {
+      row: (name: string, parts: readonly string[]) => [name, ...parts].join(", "),
+      percent: (n: number) => `pobrano ${n} procent`,
+      interruptedAtPercent: (n: number) => `przerwano przy ${n} procent`,
+      etaSeconds: (seconds: number) =>
+        `około ${seconds} ${plural(seconds, "sekunda", "sekundy", "sekund")}`,
+      etaMinutes: (minutes: number) => `około ${minutes} ${minutesWord(minutes)}`,
+      waiting: "czeka",
+      stale: "stare dane",
+      failed: "błąd",
+      summary: (left: string, right: string) => `${left}, ${right}`,
+      progressBytes: (done: string, total: string) => `${done} z ${total} MB`,
+      count: (n: number) => `${n} ${plural(n, "zbiór", "zbiory", "zbiorów")}`,
+      ready: (band: string, title: string, meta: string) => `${title}. ${band}. ${meta}.`,
+      banner: (title: string, body: string) => `${title}. ${body}`,
+    },
+    summary: {
+      count: (n: number) => `Zbiory · ${n}`,
+      total: (size: string) => `razem ${size}`,
+      done: (done: number, total: number) => `${done} z ${total} gotowe`,
+      remaining: (size: string) => `zostało ${size}`,
+    },
+    action: {
+      start: "Pobierz dane wydarzenia",
+      startCaption: (size: string) => `${size} · najlepiej przez Wi-Fi`,
+      stop: "Przerwij pobieranie",
+      stopCaption: "Pobrane zbiory zostaną w telefonie",
+      retry: (size: string) => `Ponów · ${size}`,
+      /** After „Przerwij” – not on the boards. */
+      resume: (size: string) => `Wznów · ${size}`,
+      resumeCaption: (from: string | null) =>
+        from === null ? "Pobrane zbiory działają" : `Wznowi od ${from} · pobrane zbiory działają`,
+      toPlan: "Do planu",
+      toPlanCaption: "Odśwież rano, jeśli line-up się zmieni",
+    },
+    banner: {
+      title: "Pobieranie przerwane",
+      network: (where: string, done: number, total: number) =>
+        `Połączenie zerwało się przy ${where}. ${done} z ${total} zbiorów ${done === 1 ? "jest" : "są"} już w telefonie.`,
+      unknown: (where: string, done: number, total: number) =>
+        `Coś poszło nie tak przy ${where}. ${done} z ${total} zbiorów ${done === 1 ? "jest" : "są"} już w telefonie.`,
+    },
+    ready: {
+      band: (done: number, total: number) => `${done}/${total} ${plural(total, "zbiór", "zbiory", "zbiorów")}`,
+      title: "Gotowe do pracy offline",
+      meta: (when: string) => `Aktualne na ${when}`,
+      departuresUntil: (day: string) => `odjazdy do ${day}`,
+    },
+    offline: {
+      eyebrow: "Brak zasięgu",
+      title: "Pobieranie niemożliwe",
+      body: "Pobrane zbiory działają. Resztę pobierzesz, gdy wróci sieć.",
+      action: "Pobierz samo, gdy wróci zasięg",
+      // TODO(part C): auto-download when the network is back.
+      actionDisabled: "Ta opcja jeszcze nie działa.",
+    },
+    loadFailed: {
+      eyebrow: "Błąd odczytu",
+      title: "Nie udało się wczytać zbiorów",
+      body: "Dane w telefonie są bezpieczne. Spróbuj jeszcze raz.",
+      retry: "Spróbuj ponownie",
+    },
+  },
 } as const;
