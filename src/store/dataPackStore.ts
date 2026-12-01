@@ -68,6 +68,8 @@ export interface DataPackData {
   /** Always in DATASET_KINDS order. */
   readonly datasets: readonly DatasetEntry[];
   readonly lastError: DataPackError | null;
+  /** S02 offline: „Pobierz samo, gdy wróci zasięg” – start() runs when the network is back. */
+  readonly autoStartArmed: boolean;
 }
 
 export interface DataPackState extends DataPackData {
@@ -85,6 +87,11 @@ export interface DataPackState extends DataPackData {
   stop(): void;
   /** Same as start() – the „Ponów” button. */
   retry(): Promise<boolean>;
+  /** Download on its own once the network is back (called from connectionStore.onOnline). */
+  armAutoStart(): void;
+  disarmAutoStart(): void;
+  /** Armed: disarms and calls start(); otherwise does nothing and returns false. */
+  startIfArmed(): Promise<boolean>;
   clearError(): void;
   /** Back to the initial state; aborts the download, late callbacks are dropped. */
   reset(): void;
@@ -101,6 +108,7 @@ const initialDataPackData = (): DataPackData => ({
   phase: "idle",
   datasets: [],
   lastError: null,
+  autoStartArmed: false,
 });
 
 const stateOf = (info: DatasetInfo): DatasetRowState => {
@@ -263,6 +271,9 @@ export function createDataPackStore(deps: DataPackStoreDeps) {
       set((state) => ({
         phase: queue.length === 0 ? "done" : "downloading",
         lastError: null,
+        // A start that really runs replaces a pending „start when online”. A rejected
+        // start (loading, downloading, no event) returned above and keeps it armed.
+        autoStartArmed: false,
         datasets: state.datasets.map((entry) =>
           queue.includes(entry.info.kind) ? { ...entry, state: "waiting", startedAtMs: null, startedAtBytes: null } : entry,
         ),
@@ -374,6 +385,8 @@ export function createDataPackStore(deps: DataPackStoreDeps) {
           // A download error stays (E10d banner); a load error is retried now.
           lastError: merging && isDownloadError(before.lastError) ? before.lastError : null,
           datasets: merging ? before.datasets : [],
+          // The wish to download belongs to the event.
+          autoStartArmed: merging && before.autoStartArmed,
         });
         try {
           const infos = await deps.loadDatasets(eventId);
@@ -398,7 +411,22 @@ export function createDataPackStore(deps: DataPackStoreDeps) {
 
       retry: () => run(),
 
+      armAutoStart() {
+        set({ autoStartArmed: true });
+      },
+
+      disarmAutoStart() {
+        set({ autoStartArmed: false });
+      },
+
+      startIfArmed() {
+        if (!get().autoStartArmed) return Promise.resolve(false);
+        // run() disarms first, so a second onOnline cannot start twice.
+        return run();
+      },
+
       stop() {
+        if (get().autoStartArmed) set({ autoStartArmed: false });
         if (get().phase !== "downloading") return;
         runToken += 1;
         const current = detachActive();
@@ -440,6 +468,18 @@ export function createDataPackStore(deps: DataPackStoreDeps) {
 
 const bytesOf = (entry: DatasetEntry): number =>
   entry.state === "done" ? entry.info.sizeBytes : Math.min(entry.bytesDone, entry.info.sizeBytes);
+
+/**
+ * The network came back while load() was running: startIfArmed() from onOnline
+ * was rejected then, so start once the load ends – armed and online only.
+ */
+export function shouldAutoStartAfterLoad(
+  previous: Pick<DataPackData, "phase">,
+  next: Pick<DataPackData, "phase" | "autoStartArmed">,
+  online: boolean | null,
+): boolean {
+  return previous.phase === "loading" && next.phase !== "loading" && next.autoStartArmed && online === true;
+}
 
 export const selectDoneCount = (state: DataPackData): number =>
   state.datasets.filter((entry) => entry.state === "done").length;

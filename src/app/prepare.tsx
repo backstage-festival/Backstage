@@ -1,21 +1,29 @@
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "@/components/Button";
+import { ConnectionBar } from "@/components/ConnectionBar";
 import { DatasetRow } from "@/components/DatasetRow";
 import { Icon } from "@/components/Icon";
 import { IconButton } from "@/components/IconButton";
 import { PASS_CONTENT_LEFT, PassFrame } from "@/components/PassFrame";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { ScreenState, type ScreenStateKind } from "@/components/ScreenState";
-import type {
-  OfflineNotice,
-  PrepareActionData,
-  PrepareBanner,
-  ProgressSummaryData,
-  ReadyCardData,
+import {
+  BYTES_PER_MB,
+  type OfflineNotice,
+  type PrepareActionData,
+  type PrepareBanner,
+  type ProgressSummaryData,
+  type ReadyCardData,
 } from "@/hooks/prepareRows";
+import { useConnectionBar } from "@/hooks/useConnectionBar";
 import { type PrepareScreen as PrepareScreenData, usePrepareScreen } from "@/hooks/usePrepareScreen";
+// TEMP until #32: dev panel switches.
+import { failNextDownload, resetMockDataPack, setMockDownloadSpeed } from "@/mocks/mockDataPack";
+import { setMockOnline } from "@/mocks/mockStoreDeps";
+import { dataPackStore, useConnectionStore } from "@/store";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle } from "@/theme/theme";
@@ -152,6 +160,76 @@ function Action({ action, onPress }: { action: PrepareActionData; onPress: () =>
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* TEMP until #32: dev panel to test the download on a phone (__DEV__)  */
+/* ------------------------------------------------------------------ */
+
+const DEV_SLOW_BYTES_PER_S = 0.3 * BYTES_PER_MB;
+const DEV_FAST_BYTES_PER_S = 2 * BYTES_PER_MB;
+
+function DevButton({ label, accessibilityLabel, onPress }: { label: string; accessibilityLabel: string; onPress: () => void }) {
+  const { theme, level } = useTheme();
+  const c = theme.colors;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.devButton,
+        {
+          borderColor: c.border,
+          borderWidth: theme.borderWidth.control,
+          backgroundColor: pressed ? c.surfaceRaised : "transparent",
+        },
+      ]}
+    >
+      <Text allowFontScaling={false} style={[textStyle("label", level), { color: c.textPrimary }]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Mock switches: drop at the map (E10d), speed, network, reset to E02a. Plain Pressables, not Button. */
+function DevPanel({ reload }: { reload: () => void }) {
+  const { theme, level } = useTheme();
+  const d = strings.dev;
+  const online = useConnectionStore((state) => state.online);
+  const [fast, setFast] = useState(false);
+
+  const toggleSpeed = () => {
+    setMockDownloadSpeed(fast ? DEV_SLOW_BYTES_PER_S : DEV_FAST_BYTES_PER_S);
+    setFast(!fast);
+  };
+  const resetMock = () => {
+    resetMockDataPack();
+    dataPackStore.getState().reset();
+    setFast(false);
+    reload();
+  };
+  const isOnline = online !== false;
+
+  return (
+    <View style={styles.dev}>
+      <Text allowFontScaling={false} style={[textStyle("sectionLabel", level), { color: theme.colors.textSecondary }]}>
+        {d.title}
+      </Text>
+      <View style={styles.devButtons}>
+        <DevButton label={d.failAtMap} accessibilityLabel={d.a11y.failAtMap} onPress={() => failNextDownload("map")} />
+        {/* The button sets the other speed: label = what a tap does. */}
+        <DevButton label={fast ? d.slow : d.fast} accessibilityLabel={d.a11y.speed(!fast)} onPress={toggleSpeed} />
+        <DevButton
+          label={isOnline ? d.goOffline : d.goOnline}
+          accessibilityLabel={d.a11y.network(isOnline)}
+          onPress={() => setMockOnline(!isOnline)}
+        />
+        <DevButton label={d.resetMock} accessibilityLabel={d.a11y.resetMock} onPress={resetMock} />
+      </View>
+    </View>
+  );
+}
+
 function stateFor(screen: PrepareScreenData): ScreenStateKind {
   if (!screen.loadFailed) return { kind: "loading" };
   return {
@@ -174,6 +252,10 @@ export default function PrepareScreen() {
   const { theme, level } = useTheme();
   const c = theme.colors;
   const screen = usePrepareScreen();
+  const bar = useConnectionBar();
+  // E02b: the bar under the modal content, outside the scroll; last TalkBack stop (S02 11).
+  // No live region here – the modal announces on its own (usePrepareAnnouncements).
+  const connectionBar = <ConnectionBar {...bar} announce={false} />;
 
   const close = (
     <View style={styles.header}>
@@ -192,7 +274,10 @@ export default function PrepareScreen() {
     return (
       <SafeAreaView style={[styles.screen, { backgroundColor: c.surface }]} edges={["top", "bottom"]}>
         {close}
-        <ScreenState title={t.title} state={stateFor(screen)} />
+        <View style={styles.screen}>
+          <ScreenState title={t.title} state={stateFor(screen)} />
+        </View>
+        {connectionBar}
       </SafeAreaView>
     );
   }
@@ -236,7 +321,9 @@ export default function PrepareScreen() {
 
         <View style={styles.spacer} />
         {screen.action ? <Action action={screen.action} onPress={screen.onAction} /> : null}
+        {__DEV__ ? <DevPanel reload={screen.reload} /> : null}
       </ScrollView>
+      {connectionBar}
     </SafeAreaView>
   );
 }
@@ -268,4 +355,12 @@ const styles = StyleSheet.create({
   offline: { gap: spacing.s2 },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.s2 },
   shrink: { flexShrink: 1 },
+  dev: { marginTop: spacing.section, gap: spacing.s2 },
+  devButtons: { flexDirection: "row", flexWrap: "wrap", gap: spacing.s2 },
+  devButton: {
+    minHeight: size.touchMin,
+    paddingHorizontal: spacing.s3,
+    justifyContent: "center",
+    borderRadius: radius.button,
+  },
 });

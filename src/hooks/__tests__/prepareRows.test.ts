@@ -2,7 +2,12 @@ import type { DataPackData, DataPackPhase, DatasetEntry, DatasetInfo, DatasetKin
 import type { DatasetRowState } from "@/types/components";
 
 import {
+  advanceAnnouncement,
+  type AnnouncementSnapshot,
+  announcementSnapshot,
   buildPrepareView,
+  prepareAnnouncement,
+  progressStep,
   etaSeconds,
   formatEta,
   formatMb,
@@ -61,7 +66,8 @@ const data = (
   datasets: readonly DatasetEntry[],
   phase: DataPackPhase = "idle",
   lastError: DataPackData["lastError"] = null,
-): DataPackData => ({ eventId: "e", phase, datasets, lastError });
+  autoStartArmed = false,
+): DataPackData => ({ eventId: "e", phase, datasets, lastError, autoStartArmed });
 
 /** E02a: line-up stale from 28.06, the rest not downloaded. */
 const e02a = () =>
@@ -402,15 +408,171 @@ describe("prepareAction", () => {
     });
   });
 
-  it("offline: disabled outline with a reason; loading: none", () => {
-    expect(prepareAction(e02a(), "offline")).toMatchObject({
-      kind: "none",
+  it("offline, not armed: active outline „Pobierz samo, gdy wróci zasięg” → arm", () => {
+    expect(prepareAction(e02a(), "offline")).toEqual({
+      kind: "arm",
       variant: "secondary",
       label: "Pobierz samo, gdy wróci zasięg",
       caption: null,
-      disabledReason: expect.any(String),
     });
+  });
+
+  it("offline, armed: „Nie pobieraj samo” → disarm, with the caption", () => {
+    const armed = data(e02a().datasets, "idle", null, true);
+    expect(prepareAction(armed, "offline")).toEqual({
+      kind: "disarm",
+      variant: "secondary",
+      label: "Nie pobieraj samo",
+      caption: "Pobieranie ruszy samo, gdy wróci zasięg",
+    });
+  });
+
+  it("no action while loading", () => {
     expect(prepareAction(data([]), "loading")).toBeNull();
+  });
+});
+
+describe("announcements", () => {
+  const snap = (overrides: Partial<AnnouncementSnapshot> = {}): AnnouncementSnapshot => ({
+    variant: "downloading",
+    doneCount: 1,
+    total: 5,
+    currentKind: "map",
+    currentPercent: 10,
+    lastAnnouncedAtMs: null,
+    announcedStep: null,
+    ...overrides,
+  });
+
+  it("steps: highest reached of 25 / 50 / 75", () => {
+    expect([0, 24, 25, 49, 50, 74, 75, 99].map(progressStep)).toEqual([0, 0, 25, 25, 50, 50, 75, 75]);
+  });
+
+  it("says nothing on the first look", () => {
+    expect(prepareAnnouncement(null, snap(), NOW_MS)).toBeNull();
+  });
+
+  it("start of the download", () => {
+    expect(prepareAnnouncement(snap({ variant: "start" }), snap({ currentPercent: 0 }), NOW_MS)).toBe(
+      "Pobieranie rozpoczęte.",
+    );
+  });
+
+  it("each dataset done, with the gender of its name", () => {
+    const next = (doneCount: number) => snap({ doneCount, currentKind: "stops", currentPercent: 0 });
+    expect(prepareAnnouncement(snap({ currentKind: "lineup", doneCount: 1 }), next(2), NOW_MS)).toBe(
+      "Line-up pobrany. 2 z 5 gotowe.",
+    );
+    expect(prepareAnnouncement(snap({ currentKind: "map", doneCount: 1 }), next(2), NOW_MS)).toBe(
+      "Mapa terenu pobrana. 2 z 5 gotowe.",
+    );
+    expect(prepareAnnouncement(snap({ currentKind: "departures", doneCount: 1 }), next(2), NOW_MS)).toBe(
+      "Odjazdy pobrane. 2 z 5 gotowe.",
+    );
+  });
+
+  it("dataset done without a known previous dataset: counts only", () => {
+    expect(prepareAnnouncement(snap({ currentKind: null }), snap({ doneCount: 2 }), NOW_MS)).toBe("2 z 5 gotowe");
+  });
+
+  it("stop, and all done", () => {
+    expect(prepareAnnouncement(snap(), snap({ variant: "stopped", currentKind: null }), NOW_MS)).toBe(
+      "Pobieranie przerwane. Pobrane zbiory zostały w telefonie.",
+    );
+    expect(prepareAnnouncement(snap(), snap({ variant: "done", doneCount: 5 }), NOW_MS)).toBe(
+      "Wszystkie zbiory pobrane. Gotowe do pracy offline.",
+    );
+    expect(prepareAnnouncement(snap({ variant: "done" }), snap({ variant: "done" }), NOW_MS)).toBeNull();
+  });
+
+  it("a failure is not announced (the E10d banner is a live region)", () => {
+    expect(prepareAnnouncement(snap(), snap({ variant: "failed", currentKind: null }), NOW_MS)).toBeNull();
+  });
+
+  it("progress: a step once, below a step nothing", () => {
+    expect(prepareAnnouncement(snap(), snap({ currentPercent: 20 }), NOW_MS)).toBeNull();
+    expect(prepareAnnouncement(snap(), snap({ currentPercent: 26 }), NOW_MS)).toBe("Mapa terenu: 25 procent.");
+    expect(
+      prepareAnnouncement(snap({ announcedStep: { kind: "map", step: 25 } }), snap({ currentPercent: 40 }), NOW_MS),
+    ).toBeNull();
+  });
+
+  it("two steps at once: only the higher one", () => {
+    expect(prepareAnnouncement(snap({ currentPercent: 20 }), snap({ currentPercent: 80 }), NOW_MS)).toBe(
+      "Mapa terenu: 75 procent.",
+    );
+  });
+
+  it("progress waits 10 s after the last announcement", () => {
+    const previous = snap({ lastAnnouncedAtMs: NOW_MS - 9_999, announcedStep: { kind: "map", step: 25 } });
+    expect(prepareAnnouncement(previous, snap({ currentPercent: 55 }), NOW_MS)).toBeNull();
+    expect(prepareAnnouncement(previous, snap({ currentPercent: 55 }), NOW_MS + 1)).toBe("Mapa terenu: 50 procent.");
+  });
+
+  it("events ignore the 10 s limit", () => {
+    const previous = snap({ lastAnnouncedAtMs: NOW_MS - 1, currentKind: "lineup" });
+    expect(prepareAnnouncement(previous, snap({ doneCount: 2 }), NOW_MS)).toBe("Line-up pobrany. 2 z 5 gotowe.");
+  });
+
+  it("a step of another dataset is not „already said”", () => {
+    const previous = snap({ announcedStep: { kind: "lineup", step: 75 } });
+    expect(prepareAnnouncement(previous, snap({ currentPercent: 30 }), NOW_MS)).toBe("Mapa terenu: 25 procent.");
+  });
+
+  describe("advanceAnnouncement (memory)", () => {
+    it("remembers the time and the step after a progress announcement", () => {
+      const { text, state } = advanceAnnouncement(snap(), snap({ currentPercent: 52 }), NOW_MS);
+      expect(text).toBe("Mapa terenu: 50 procent.");
+      expect(state).toMatchObject({ lastAnnouncedAtMs: NOW_MS, announcedStep: { kind: "map", step: 50 } });
+    });
+
+    it("keeps the memory when nothing is said", () => {
+      const previous = snap({ lastAnnouncedAtMs: 1, announcedStep: { kind: "map", step: 25 } });
+      const { text, state } = advanceAnnouncement(previous, snap({ currentPercent: 30 }), NOW_MS);
+      expect(text).toBeNull();
+      expect(state).toMatchObject({ lastAnnouncedAtMs: 1, announcedStep: { kind: "map", step: 25 } });
+    });
+
+    it("resume at the same step after stop: no repeat of 50 %", () => {
+      let t = NOW_MS;
+      let state: AnnouncementSnapshot | null = null;
+      const step = (next: AnnouncementSnapshot) => {
+        const result = advanceAnnouncement(state, next, t);
+        state = result.state;
+        t += 11_000;
+        return result.text;
+      };
+      step(snap({ currentPercent: 10 })); // first look
+      expect(step(snap({ currentPercent: 52 }))).toBe("Mapa terenu: 50 procent.");
+      expect(step(snap({ variant: "stopped", currentKind: null, currentPercent: null }))).toBe(
+        "Pobieranie przerwane. Pobrane zbiory zostały w telefonie.",
+      );
+      expect(step(snap({ currentPercent: 52 }))).toBe("Pobieranie rozpoczęte.");
+      expect(step(snap({ currentPercent: 60 }))).toBeNull();
+      expect(step(snap({ currentPercent: 76 }))).toBe("Mapa terenu: 75 procent.");
+    });
+
+    it("a resume above a step counts that step as said", () => {
+      const { state } = advanceAnnouncement(snap({ variant: "stopped" }), snap({ currentPercent: 64 }), NOW_MS);
+      expect(state.announcedStep).toEqual({ kind: "map", step: 50 });
+    });
+  });
+
+  it("announcementSnapshot reads the downloading dataset", () => {
+    const d = data(
+      [entry("lineup", "done"), entry("map", "downloading", { bytesDone: 11.5 * MB }), entry("stops", "waiting")],
+      "downloading",
+    );
+    expect(announcementSnapshot(d, "downloading")).toEqual({
+      variant: "downloading",
+      doneCount: 1,
+      total: 3,
+      currentKind: "map",
+      currentPercent: 64,
+      lastAnnouncedAtMs: null,
+      announcedStep: null,
+    });
+    expect(announcementSnapshot(data([]), "loading")).toMatchObject({ currentKind: null, currentPercent: null, total: 0 });
   });
 });
 

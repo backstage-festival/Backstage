@@ -682,7 +682,6 @@ export const strings = {
       title: "Pobieranie niemożliwe",
       body: "Pobrane zbiory działają. Resztę pobierzesz, gdy wróci sieć.",
       action: "Pobierz samo, gdy wróci zasięg",
-      actionDisabled: "Ta opcja jeszcze nie działa.",
     },
     loadFailed: {
       eyebrow: "Błąd odczytu",

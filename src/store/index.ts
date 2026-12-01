@@ -16,7 +16,7 @@ import { mockDataPackDeps } from "@/mocks/mockDataPack";
 import { type AuthState, createAuthStore } from "./authStore";
 import { type CheckInState, createCheckInStore } from "./checkInStore";
 import { type ConnectionState, createConnectionStore } from "./connectionStore";
-import { createDataPackStore, type DataPackState } from "./dataPackStore";
+import { createDataPackStore, type DataPackState, shouldAutoStartAfterLoad } from "./dataPackStore";
 import { createLineupStore, type LineupState } from "./lineupStore";
 import { createMessageStore, type MessageState } from "./messageStore";
 import { createPlacesStore, type PlacesState } from "./placesStore";
@@ -36,6 +36,8 @@ export const connectionStore = createConnectionStore({
   network: mockNetworkService,
   onOnline: () => {
     void messageStore.getState().sync();
+    // S02 „Pobierz samo, gdy wróci zasięg” – dataPackStore is defined below, read at call time.
+    void dataPackStore.getState().startIfArmed();
   },
 });
 
@@ -47,6 +49,14 @@ export const transitStore = createTransitStore(mockTransitDeps);
 // after the S02 modal closes. TODO(#71 Q5): load(mockDataPackEventId) until the
 // event comes from the session.
 export const dataPackStore = createDataPackStore(mockDataPackDeps);
+
+// App-lifetime subscription: the network came back during load(), when onOnline's
+// startIfArmed() was rejected – start once the load ends.
+dataPackStore.subscribe((state, previous) => {
+  if (shouldAutoStartAfterLoad(previous, state, connectionStore.getState().online)) {
+    void dataPackStore.getState().startIfArmed();
+  }
+});
 
 // App-lifetime subscription: logout clears the user-scoped stores.
 resetOnLogout(authStore, [scheduleStore, messageStore, checkInStore, settingsStore, placesStore]);

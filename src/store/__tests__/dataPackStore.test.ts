@@ -11,6 +11,7 @@ import {
   selectRemainingBytes,
   selectSyncProgress,
   selectTotalBytes,
+  shouldAutoStartAfterLoad,
 } from "../dataPackStore";
 import { type Deferred, deferred } from "../testing/deferred";
 
@@ -690,8 +691,182 @@ describe("dataPackStore", () => {
     });
   });
 
+  describe("auto-start when the network is back", () => {
+    it("arm / disarm toggle the flag", async () => {
+      const store = await setup();
+
+      store.getState().armAutoStart();
+      expect(store.getState().autoStartArmed).toBe(true);
+      store.getState().disarmAutoStart();
+      expect(store.getState().autoStartArmed).toBe(false);
+    });
+
+    it("startIfArmed starts once and disarms", async () => {
+      const store = await setup();
+      store.getState().armAutoStart();
+
+      void store.getState().startIfArmed();
+
+      expect(store.getState()).toMatchObject({ phase: "downloading", autoStartArmed: false });
+      expect(calls).toHaveLength(1);
+      await expect(store.getState().startIfArmed()).resolves.toBe(false);
+      expect(calls).toHaveLength(1);
+    });
+
+    it("startIfArmed does nothing when not armed", async () => {
+      const store = await setup();
+
+      await expect(store.getState().startIfArmed()).resolves.toBe(false);
+
+      expect(store.getState().phase).toBe("idle");
+      expect(calls).toHaveLength(0);
+    });
+
+    it("start and retry disarm", async () => {
+      const store = await setup([info("map", 18_000)]);
+      store.getState().armAutoStart();
+      void store.getState().start();
+      expect(store.getState().autoStartArmed).toBe(false);
+
+      lastCall().result.reject(networkError());
+      await flush();
+      store.getState().armAutoStart();
+      void store.getState().retry();
+
+      expect(store.getState().autoStartArmed).toBe(false);
+    });
+
+    it("stop disarms, also when nothing is downloading", async () => {
+      const store = await setup();
+      store.getState().armAutoStart();
+
+      store.getState().stop();
+
+      expect(store.getState().autoStartArmed).toBe(false);
+    });
+
+    it("reset disarms", async () => {
+      const store = await setup();
+      store.getState().armAutoStart();
+
+      store.getState().reset();
+
+      expect(store.getState().autoStartArmed).toBe(false);
+    });
+
+    it("a reload of the same event keeps it armed, another event disarms", async () => {
+      const store = await setup();
+      store.getState().armAutoStart();
+      loadDatasets.mockResolvedValueOnce(e02a());
+      await store.getState().load(EVENT);
+      expect(store.getState().autoStartArmed).toBe(true);
+
+      loadDatasets.mockResolvedValueOnce(e02a());
+      await store.getState().load("event-2");
+      expect(store.getState().autoStartArmed).toBe(false);
+    });
+  });
+
+  describe("auto-start and load()", () => {
+    const loadingStore = async () => {
+      const store = await setup();
+      store.getState().armAutoStart();
+      const reload = deferred<readonly DatasetInfo[]>();
+      loadDatasets.mockReturnValueOnce(reload.promise);
+      const loading = store.getState().load(EVENT);
+      return { store, reload, loading };
+    };
+
+    it("startIfArmed during load() is rejected and keeps it armed", async () => {
+      const { store, reload, loading } = await loadingStore();
+
+      await expect(store.getState().startIfArmed()).resolves.toBe(false);
+
+      expect(store.getState()).toMatchObject({ phase: "loading", autoStartArmed: true });
+      expect(calls).toHaveLength(0);
+      reload.resolve(e02a());
+      await loading;
+    });
+
+    it("start() during load() is rejected and does not disarm", async () => {
+      const { store, reload, loading } = await loadingStore();
+
+      await expect(store.getState().start()).resolves.toBe(false);
+
+      expect(store.getState().autoStartArmed).toBe(true);
+      reload.resolve(e02a());
+      await loading;
+      expect(store.getState().autoStartArmed).toBe(true);
+    });
+
+    it("start() before any load (no event) does not disarm", async () => {
+      const store = createDataPackStore(deps);
+      store.getState().armAutoStart();
+
+      await expect(store.getState().start()).resolves.toBe(false);
+
+      expect(store.getState().autoStartArmed).toBe(true);
+    });
+
+    it("startIfArmed after load() starts and disarms", async () => {
+      const { store, reload, loading } = await loadingStore();
+      reload.resolve(e02a());
+      await loading;
+
+      void store.getState().startIfArmed();
+
+      expect(store.getState()).toMatchObject({ phase: "downloading", autoStartArmed: false });
+      expect(calls).toHaveLength(1);
+    });
+  });
+
+  describe("shouldAutoStartAfterLoad", () => {
+    const loading = { phase: "loading" as const };
+    const armedIdle = { phase: "idle" as const, autoStartArmed: true };
+
+    it("is true when a load ends, armed and online", () => {
+      expect(shouldAutoStartAfterLoad(loading, armedIdle, true)).toBe(true);
+      expect(shouldAutoStartAfterLoad(loading, { phase: "stopped", autoStartArmed: true }, true)).toBe(true);
+    });
+
+    it("is false while still loading or when the phase did not come from loading", () => {
+      expect(shouldAutoStartAfterLoad(loading, { phase: "loading", autoStartArmed: true }, true)).toBe(false);
+      expect(shouldAutoStartAfterLoad({ phase: "idle" }, armedIdle, true)).toBe(false);
+      expect(shouldAutoStartAfterLoad({ phase: "stopped" }, armedIdle, true)).toBe(false);
+    });
+
+    it("is false when not armed", () => {
+      expect(shouldAutoStartAfterLoad(loading, { phase: "idle", autoStartArmed: false }, true)).toBe(false);
+    });
+
+    it("is false offline or with an unknown network", () => {
+      expect(shouldAutoStartAfterLoad(loading, armedIdle, false)).toBe(false);
+      expect(shouldAutoStartAfterLoad(loading, armedIdle, null)).toBe(false);
+    });
+
+    it("drives a subscription: the network back during load() starts once the load ends", async () => {
+      const store = await setup();
+      store.getState().armAutoStart();
+      const reload = deferred<readonly DatasetInfo[]>();
+      loadDatasets.mockReturnValueOnce(reload.promise);
+      const pending = store.getState().load(EVENT);
+      let online: boolean | null = false;
+      const unsubscribe = store.subscribe((state, previous) => {
+        if (shouldAutoStartAfterLoad(previous, state, online)) void store.getState().startIfArmed();
+      });
+
+      online = true; // onOnline's startIfArmed() would be rejected now (loading)
+      reload.resolve(e02a());
+      await pending;
+      unsubscribe();
+
+      expect(store.getState()).toMatchObject({ phase: "downloading", autoStartArmed: false });
+      expect(calls).toHaveLength(1);
+    });
+  });
+
   describe("selectors", () => {
-    const empty: DataPackData = { eventId: null, phase: "idle", datasets: [], lastError: null };
+    const empty: DataPackData = { eventId: null, phase: "idle", datasets: [], lastError: null, autoStartArmed: false };
 
     it("return zeros for an empty list", () => {
       expect(selectDoneCount(empty)).toBe(0);

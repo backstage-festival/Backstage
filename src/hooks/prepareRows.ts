@@ -53,7 +53,7 @@ export interface ProgressSummaryData {
   readonly accessibilityLabel: string;
 }
 
-export type PrepareActionKind = "start" | "stop" | "retry" | "toPlan" | "none";
+export type PrepareActionKind = "start" | "stop" | "retry" | "toPlan" | "arm" | "disarm";
 
 export interface PrepareActionData {
   readonly kind: PrepareActionKind;
@@ -339,14 +339,15 @@ export function prepareAction(data: DataPackData, variant: PrepareVariant): Prep
     case "done":
       return { kind: "toPlan", label: a.toPlan, variant: "primary", icon: "arrowRight", caption: a.toPlanCaption };
     case "offline":
-      // TODO(part C): download on its own when the network is back.
-      return {
-        kind: "none",
-        label: p.offline.action,
-        variant: "secondary",
-        caption: null,
-        disabledReason: p.offline.actionDisabled,
-      };
+      // „Pobierz samo, gdy wróci zasięg” – connectionStore.onOnline calls startIfArmed().
+      return data.autoStartArmed
+        ? {
+            kind: "disarm",
+            label: strings.dataPack.autoStart.disarm,
+            variant: "secondary",
+            caption: strings.dataPack.autoStart.armedCaption,
+          }
+        : { kind: "arm", label: p.offline.action, variant: "secondary", caption: null };
   }
 }
 
@@ -416,5 +417,117 @@ export function buildPrepareView(data: DataPackData, online: boolean | null, now
     summary: progressSummary(data, variant),
     rows: data.datasets.map((entry) => toDatasetRow(entry, variant, now)),
     action: prepareAction(data, variant),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* TalkBack announcements (S02 progress announcements)                  */
+/* ------------------------------------------------------------------ */
+
+/** Progress of the current dataset is announced at these steps only. */
+export const ANNOUNCE_PROGRESS_STEPS: readonly number[] = [25, 50, 75];
+/** At most one progress announcement per 10 s (as the C06 compass). */
+export const ANNOUNCE_PROGRESS_INTERVAL_MS = 10_000;
+
+export interface AnnouncementSnapshot {
+  readonly variant: PrepareVariant;
+  readonly doneCount: number;
+  readonly total: number;
+  /** The dataset being downloaded right now. */
+  readonly currentKind: DatasetKind | null;
+  readonly currentPercent: number | null;
+  /** Memory: when anything was announced last (null = never). */
+  readonly lastAnnouncedAtMs: number | null;
+  /** Memory: highest progress step already announced, per dataset – kept across stop / resume. */
+  readonly announcedStep: { readonly kind: DatasetKind; readonly step: number } | null;
+}
+
+/** Highest step reached: 64 % → 50, 20 % → 0. */
+export function progressStep(percent: number): number {
+  let reached = 0;
+  for (const step of ANNOUNCE_PROGRESS_STEPS) if (percent >= step) reached = step;
+  return reached;
+}
+
+/** Snapshot of the store for announcements; memory fields start empty. */
+export function announcementSnapshot(data: DataPackData, variant: PrepareVariant): AnnouncementSnapshot {
+  const current = data.datasets.find((entry) => entry.state === "downloading") ?? null;
+  return {
+    variant,
+    doneCount: selectDoneCount(data),
+    total: data.datasets.length,
+    currentKind: current === null ? null : current.info.kind,
+    currentPercent: current === null ? null : percentOf(current),
+    lastAnnouncedAtMs: null,
+    announcedStep: null,
+  };
+}
+
+const datasetDoneText = (kind: DatasetKind, done: number, total: number): string =>
+  strings.dataPack.announce.datasetDone(p.dataset[kind], strings.dataPack.datasetGender[kind], done, total);
+
+/**
+ * What TalkBack should say between two snapshots (null = nothing). Events –
+ * start, a dataset done, stop, all done – always; progress of the current
+ * dataset only at 25 / 50 / 75 %, once per step, and at most every 10 s.
+ * A failure is not announced here: the E10d banner is a live region.
+ * Memory (lastAnnouncedAtMs, announcedStep) is read from `previous`.
+ */
+export function prepareAnnouncement(
+  previous: AnnouncementSnapshot | null,
+  next: AnnouncementSnapshot,
+  nowMs: number,
+): string | null {
+  // First look at the screen: TalkBack reads it on its own.
+  if (previous === null) return null;
+  const a = strings.dataPack.announce;
+  if (next.variant === "done") return previous.variant === "done" ? null : a.complete;
+  if (next.variant === "stopped" && previous.variant === "downloading") return a.stopped;
+  if (next.variant !== "downloading") return null;
+  if (previous.variant !== "downloading") return a.started;
+  if (next.doneCount > previous.doneCount) {
+    return previous.currentKind === null
+      ? p.summary.done(next.doneCount, next.total)
+      : datasetDoneText(previous.currentKind, next.doneCount, next.total);
+  }
+
+  if (next.currentKind === null || next.currentPercent === null) return null;
+  const step = progressStep(next.currentPercent);
+  const announced = previous.announcedStep?.kind === next.currentKind ? previous.announcedStep.step : 0;
+  if (step <= announced) return null;
+  if (previous.lastAnnouncedAtMs !== null && nowMs - previous.lastAnnouncedAtMs < ANNOUNCE_PROGRESS_INTERVAL_MS) {
+    return null;
+  }
+  return a.progress(p.dataset[next.currentKind], step);
+}
+
+/**
+ * One step of the announcer: the text (or null) and the snapshot to keep as
+ * `previous` next time. After any announcement the current step counts as
+ * said, so a resume at 64 % does not announce 50 % again.
+ */
+export function advanceAnnouncement(
+  previous: AnnouncementSnapshot | null,
+  next: AnnouncementSnapshot,
+  nowMs: number,
+): { readonly text: string | null; readonly state: AnnouncementSnapshot } {
+  const text = prepareAnnouncement(previous, next, nowMs);
+  const kept: AnnouncementSnapshot = {
+    ...next,
+    lastAnnouncedAtMs: previous?.lastAnnouncedAtMs ?? null,
+    announcedStep: previous?.announcedStep ?? null,
+  };
+  if (text === null) return { text, state: kept };
+  const step = next.currentPercent === null ? 0 : progressStep(next.currentPercent);
+  const keepHigher =
+    kept.announcedStep !== null && kept.announcedStep.kind === next.currentKind && kept.announcedStep.step > step;
+  return {
+    text,
+    state: {
+      ...kept,
+      lastAnnouncedAtMs: nowMs,
+      announcedStep:
+        next.currentKind === null || keepHigher ? kept.announcedStep : { kind: next.currentKind, step },
+    },
   };
 }

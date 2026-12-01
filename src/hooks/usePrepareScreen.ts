@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { dataPackStore, useConnectionStore, useDataPackStore } from "@/store";
 import type { DataPackData } from "@/store/dataPackStore";
 
-import { buildPrepareView, type PrepareActionKind, type PrepareView } from "./prepareRows";
+import { announcementSnapshot, buildPrepareView, type PrepareActionKind, type PrepareView } from "./prepareRows";
+import { usePrepareAnnouncements } from "./usePrepareAnnouncements";
 import { useSession } from "./useSession";
 
 /** The „ok. 20 s” estimate and the percent move once a second while downloading. */
@@ -49,7 +50,11 @@ const runAction = (kind: PrepareActionKind): void => {
     case "toPlan":
       toPlan();
       return;
-    case "none":
+    case "arm":
+      store.armAutoStart();
+      return;
+    case "disarm":
+      store.disarmAutoStart();
       return;
   }
 };
@@ -65,6 +70,7 @@ export function usePrepareScreen(): PrepareScreen {
   const phase = useDataPackStore((state) => state.phase);
   const datasets = useDataPackStore((state) => state.datasets);
   const lastError = useDataPackStore((state) => state.lastError);
+  const autoStartArmed = useDataPackStore((state) => state.autoStartArmed);
   const online = useConnectionStore((state) => state.online);
   const now = useDownloadClock(phase === "downloading");
 
@@ -73,13 +79,19 @@ export function usePrepareScreen(): PrepareScreen {
     void dataPackStore.getState().load(eventId);
   }, [eventId]);
 
-  const view = useMemo(() => {
-    const data: DataPackData = { eventId: storeEventId, phase, datasets, lastError };
-    return buildPrepareView(data, online, now);
-  }, [storeEventId, phase, datasets, lastError, online, now]);
+  const data: DataPackData = useMemo(
+    () => ({ eventId: storeEventId, phase, datasets, lastError, autoStartArmed }),
+    [storeEventId, phase, datasets, lastError, autoStartArmed],
+  );
+  const view = useMemo(() => buildPrepareView(data, online, now), [data, online, now]);
+  const snapshot = useMemo(() => announcementSnapshot(data, view.variant), [data, view.variant]);
+  // Only while the modal is mounted; outside it the ConnectionBar live region speaks.
+  usePrepareAnnouncements(snapshot);
 
-  const actionKind = view.action?.kind ?? "none";
-  const onAction = useCallback(() => runAction(actionKind), [actionKind]);
+  const actionKind = view.action?.kind ?? null;
+  const onAction = useCallback(() => {
+    if (actionKind !== null) runAction(actionKind);
+  }, [actionKind]);
   const reload = useCallback(() => {
     void dataPackStore.getState().load(eventId);
   }, [eventId]);
