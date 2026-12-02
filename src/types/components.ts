@@ -439,3 +439,33 @@ export interface PassFrameProps {
   children: ReactNode;
   testID?: string;
 }
+
+/* ------------------------------------------------------------------ */
+/* Badges (C07, S09)                                                    */
+/* ------------------------------------------------------------------ */
+
+export type BadgeState = "earned" | "inProgress" | "locked";
+
+export interface BadgeItemProps {
+  name: string; // „Przygotowany” – may hold a soft hyphen (U+00AD)
+  state: BadgeState;
+  detail: string; // „Pt 19:58” / „2/3 sceny” / „Check-in po 1:00”
+  /** Not drawn (E09 has no bar) – kept for the TalkBack label. */
+  progress?: { done: number; total: number };
+  /** Earned during the last load – „NOWE” tag (earned only). */
+  isNew: boolean;
+  /** C07 draws an icon but has no prop for it. */
+  icon: IconName;
+  /** Built by the mapper, like SavedPlaceItem: „Pierwszy check-in, zdobyta, piątek 19:58”. */
+  accessibilityLabel: string;
+  testID?: string;
+}
+
+export interface CheckInRowProps {
+  title: string; // „Wilga i Fale”
+  meta: string; // „S1 Główna · Pt 20:22”
+  /** „0702-S1-03” – drawn as „Nº 0702-S1-03”; absent = hidden. */
+  serial?: string;
+  accessibilityLabel: string;
+  testID?: string;
+}

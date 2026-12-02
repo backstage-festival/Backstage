@@ -2,6 +2,7 @@ import { useStore } from "zustand";
 
 import {
   mockAuthDeps,
+  mockBadgesDeps,
   mockCheckInDeps,
   mockLineupDeps,
   mockMessageDeps,
@@ -13,6 +14,7 @@ import {
 } from "@/mocks/mockStoreDeps";
 
 import { type AuthState, createAuthStore } from "./authStore";
+import { type BadgesState, createBadgesStore } from "./badgesStore";
 import { type CheckInState, createCheckInStore } from "./checkInStore";
 import { type ConnectionState, createConnectionStore } from "./connectionStore";
 import { createLineupStore, type LineupState } from "./lineupStore";
@@ -42,8 +44,11 @@ export const connectionStore = createConnectionStore({
 export const lineupStore = createLineupStore(mockLineupDeps);
 export const transitStore = createTransitStore(mockTransitDeps);
 
+// TEMP: mock deps until #32 (DI)
+export const badgesStore = createBadgesStore(mockBadgesDeps);
+
 // App-lifetime subscription: logout clears the user-scoped stores.
-resetOnLogout(authStore, [scheduleStore, messageStore, checkInStore, settingsStore, placesStore]);
+resetOnLogout(authStore, [scheduleStore, messageStore, checkInStore, settingsStore, placesStore, badgesStore]);
 
 export function useScheduleStore<T>(selector: (state: ScheduleState) => T): T {
   return useStore(scheduleStore, selector);
@@ -51,6 +56,10 @@ export function useScheduleStore<T>(selector: (state: ScheduleState) => T): T {
 
 export function useMessageStore<T>(selector: (state: MessageState) => T): T {
   return useStore(messageStore, selector);
+}
+
+export function useBadgesStore<T>(selector: (state: BadgesState) => T): T {
+  return useStore(badgesStore, selector);
 }
 
 export function useCheckInStore<T>(selector: (state: CheckInState) => T): T {
@@ -85,6 +94,8 @@ export function useTransitStore<T>(selector: (state: TransitState) => T): T {
 
 export { selectIsSignedIn } from "./authStore";
 export type { AuthError, SessionUser } from "./authStore";
+export { selectEarnedCount, selectIsBadgeNew } from "./badgesStore";
+export type { BadgesError } from "./badgesStore";
 export { selectIsCheckedIn, selectIsCheckInPending } from "./checkInStore";
 export type { CheckInError } from "./checkInStore";
 export { toConnectionBarState } from "./connectionStore";
