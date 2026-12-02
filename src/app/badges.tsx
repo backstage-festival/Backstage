@@ -1,17 +1,221 @@
-import { StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import { memo, useCallback, useMemo } from "react";
+import { FlatList, type ListRenderItem, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-export default function BadgesScreen() {
+import { BadgeItem } from "@/components/BadgeItem";
+import { Button } from "@/components/Button";
+import { CheckInRow } from "@/components/CheckInRow";
+import { ConnectionBar } from "@/components/ConnectionBar";
+import { ScreenState, type ScreenStateKind } from "@/components/ScreenState";
+import { SectionHeader } from "@/components/SectionHeader";
+import { CHECK_IN_RADIUS_METERS } from "@/domain/utils/geofence";
+import type { BadgeItemData, BadgesHeader, CheckInRowData } from "@/hooks/badgeRows";
+import { type BadgesScreen as BadgesScreenData, useBadgesScreen } from "@/hooks/useBadgesScreen";
+import { useConnectionBar } from "@/hooks/useConnectionBar";
+import { strings } from "@/strings";
+import { useTheme } from "@/theme/ThemeProvider";
+import { spacing, textStyle } from "@/theme/theme";
+
+const t = strings.badgesScreen;
+
+/** S09: 8 between tiles; C07: 3 columns, 2 when the text is enlarged. */
+const GRID_GAP = spacing.s2;
+
+const goBack = (): void => router.back();
+const keyOf = (row: CheckInRowData): string => row.key;
+
+/** „← Plan” – as on S10 (link button with an arrow), back to the Plan. */
+function BackButton() {
   return (
-    <View style={styles.container}>
-      <Text>Odznaki</Text>
+    <Button
+      label={t.back}
+      variant="link"
+      surface="dark"
+      icon="arrowLeft"
+      disabled={false}
+      width="hug"
+      accessibilityHint={t.screenA11y.back}
+      onPress={goBack}
+    />
+  );
+}
+
+/** „ODZNAKI” + „3 z 6 / Stocznia Sound” – one TalkBack heading (S09 2). */
+const TitleRow = memo(function TitleRow({ header, eventName }: { header: BadgesHeader; eventName: string | null }) {
+  const { theme, level } = useTheme();
+  const c = theme.colors;
+  return (
+    <View
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={header.accessibilityLabel}
+      style={[styles.titleRow, level > 0 ? styles.titleStacked : null]}
+    >
+      <Text allowFontScaling={false} style={[textStyle("titleHero", level), { color: c.textPrimary }]}>
+        {t.title}
+      </Text>
+      <View style={level > 0 ? null : styles.counter}>
+        <Text allowFontScaling={false} style={[textStyle("eyebrow", level), { color: c.textPrimary }]}>
+          {header.counter}
+        </Text>
+        {eventName ? (
+          <Text allowFontScaling={false} style={[textStyle("eyebrow", level), { color: c.textSecondary }]}>
+            {eventName}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+});
+
+/**
+ * Tiles drawn row by row (alignItems stretch), so every tile in a row is as
+ * tall as the tallest one. The last row is padded with empty cells to keep
+ * the tile width.
+ */
+const BadgeGrid = memo(function BadgeGrid({ items }: { items: readonly BadgeItemData[] }) {
+  const { level } = useTheme();
+  const columns = level === 0 ? 3 : 2;
+  const rows = useMemo(() => {
+    const result: (BadgeItemData | null)[][] = [];
+    for (let i = 0; i < items.length; i += columns) {
+      const row: (BadgeItemData | null)[] = items.slice(i, i + columns);
+      while (row.length < columns) row.push(null);
+      result.push(row);
+    }
+    return result;
+  }, [items, columns]);
+
+  return (
+    <View style={styles.grid}>
+      {rows.map((row, rowIndex) => (
+        <View key={rowIndex} style={styles.gridRow}>
+          {row.map((item, column) => (
+            <View key={item?.name ?? `empty-${column}`} style={styles.cell}>
+              {item ? <BadgeItem {...item} /> : null}
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+});
+
+function ListHeader({ screen }: { screen: BadgesScreenData }) {
+  const { theme } = useTheme();
+  return (
+    <View>
+      <BackButton />
+      <View style={styles.title}>
+        <TitleRow header={screen.header} eventName={screen.eventName} />
+      </View>
+      <BadgeGrid items={screen.items} />
+      {screen.rows.length > 0 ? (
+        <>
+          <SectionHeader label={screen.rowsHeader} rule={false} />
+          <View style={{ backgroundColor: theme.colors.divider, height: theme.borderWidth.hairline }} />
+        </>
+      ) : null}
     </View>
   );
 }
 
+function Definition() {
+  const { theme, level } = useTheme();
+  return (
+    <Text allowFontScaling={false} style={[textStyle("bodyS", level), styles.definition, { color: theme.colors.textSecondary }]}>
+      {t.definition(CHECK_IN_RADIUS_METERS)}
+    </Text>
+  );
+}
+
+function stateFor(screen: BadgesScreenData): ScreenStateKind | null {
+  switch (screen.status) {
+    case "ready":
+      return null;
+    case "loading":
+      return { kind: "loading" };
+    case "error":
+      return {
+        kind: "message",
+        empty: {
+          kind: "loadError",
+          eyebrow: t.error.eyebrow,
+          title: t.error.title,
+          body: t.error.body,
+          primary: { label: t.error.retry, onPress: screen.retry, prominent: true },
+        },
+      };
+    case "empty":
+      return {
+        kind: "message",
+        empty: {
+          kind: "noBadges",
+          eyebrow: t.empty.eyebrow(screen.header.counter),
+          title: t.empty.title,
+          body: t.empty.body,
+          primary: { label: t.empty.prepare, onPress: screen.prepare },
+        },
+      };
+  }
+}
+
+/** S09 · Odznaki – badge grid and concerts with a check-in. Read only. */
+export default function BadgesScreen() {
+  const { theme } = useTheme();
+  const screen = useBadgesScreen();
+  const bar = useConnectionBar();
+  const state = stateFor(screen);
+
+  const renderItem = useCallback<ListRenderItem<CheckInRowData>>(
+    ({ item }) => (
+      <CheckInRow
+        title={item.title}
+        meta={item.meta}
+        {...(item.serial ? { serial: item.serial } : null)}
+        accessibilityLabel={item.accessibilityLabel}
+      />
+    ),
+    [],
+  );
+
+  return (
+    <SafeAreaView edges={["top", "bottom"]} style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+      {state === null ? (
+        <FlatList
+          style={styles.screen}
+          data={screen.rows}
+          keyExtractor={keyOf}
+          renderItem={renderItem}
+          contentContainerStyle={styles.content}
+          ListHeaderComponent={<ListHeader screen={screen} />}
+          ListFooterComponent={<Definition />}
+        />
+      ) : (
+        <ScrollView style={styles.screen} contentContainerStyle={styles.stateContent}>
+          <View style={styles.stateBack}>
+            <BackButton />
+          </View>
+          <ScreenState title={t.title} state={state} />
+        </ScrollView>
+      )}
+      <ConnectionBar {...bar} />
+    </SafeAreaView>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  screen: { flex: 1 },
+  content: { padding: spacing.screen, paddingBottom: spacing.section },
+  stateContent: { paddingBottom: spacing.section },
+  stateBack: { paddingHorizontal: spacing.screen, paddingTop: spacing.screen },
+  title: { marginTop: spacing.s3, marginBottom: spacing.s4 },
+  titleRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: spacing.s2 },
+  titleStacked: { flexDirection: "column", alignItems: "flex-start" },
+  counter: { alignItems: "flex-end" },
+  grid: { gap: GRID_GAP },
+  gridRow: { flexDirection: "row", alignItems: "stretch", gap: GRID_GAP },
+  cell: { flex: 1 },
+  definition: { paddingTop: spacing.s4 },
 });

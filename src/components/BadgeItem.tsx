@@ -97,7 +97,8 @@ function BadgeItemBase({ name, state, detail, isNew, icon, accessibilityLabel, t
 export const BadgeItem = memo(BadgeItemBase);
 
 const styles = StyleSheet.create({
-  tile: { borderRadius: radius.pass, justifyContent: "space-between", gap: spacing.s2 },
+  // flexGrow: fills the grid cell, so tiles in one row share the tallest height (S09).
+  tile: { flexGrow: 1, borderRadius: radius.pass, justifyContent: "space-between", gap: spacing.s2 },
   slotRow: { position: "absolute", top: (PAD_TOP - SLOT_HEIGHT) / 2, left: 0, right: 0, alignItems: "center" },
   slot: { width: SLOT_WIDTH, height: SLOT_HEIGHT, borderRadius: SLOT_RADIUS },
   text: { gap: spacing.s2 },
