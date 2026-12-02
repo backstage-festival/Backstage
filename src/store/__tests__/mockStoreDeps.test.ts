@@ -1,3 +1,4 @@
+import { demoNow } from "@/mocks/demoData";
 import { mockCurrentUserId, mockEvent } from "@/mocks/mockData";
 import {
   failNextWrite,
@@ -85,5 +86,14 @@ describe("mock store deps (demo wiring)", () => {
     jest.advanceTimersByTime(60_000);
     // Saved in the repository: the next call returns the first earnedAt.
     expect((await threeStages())?.earnedAt).toBe(earned?.earnedAt);
+  });
+
+  it("seeds two demo check-ins of the mock user (S1, S2) in the past of the demo clock", async () => {
+    const seeded = await settle(mockCheckInDeps.loadCheckIns(mockCurrentUserId));
+
+    expect(seeded.map((c) => c.concertId)).toEqual(["c-biala-goraczka", "c-bursztyn-trio"]);
+    for (const checkIn of seeded) expect(Date.parse(checkIn.createdAt)).toBeLessThanOrEqual(demoNow);
+    const badges = await settle(mockBadgesDeps.getBadges.execute({ userId: mockCurrentUserId }));
+    expect(badges.find((b) => b.code === "three_stages")).toMatchObject({ progress: 2, earned: false });
   });
 });

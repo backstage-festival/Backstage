@@ -401,6 +401,31 @@ export const mockPlacesDeps: PlacesStoreDeps = {
 /* ------------------------------------------------------------------ */
 /* Badges (S09)                                                         */
 /* ------------------------------------------------------------------ */
+// TEMP: demo check-ins for S09 until check-in from the concert card (#47) is merged
+/**
+ * Two check-ins of the mock user, as on E09: one at S1, one at S2. Times are
+ * minutes after the (clock-shifted) demo concert start, so they are always in
+ * the past of the demo „now” (Plan clock 20:03): Biała Gorączka (S1, over)
+ * at 17:40 and Bursztyn Trio (S2, on now) at 19:58.
+ */
+const DEMO_CHECK_INS: readonly { concertId: string; minutesAfterStart: number }[] = [
+  { concertId: "c-biala-goraczka", minutesAfterStart: 25 },
+  { concertId: "c-bursztyn-trio", minutesAfterStart: 18 },
+];
+for (const [index, demo] of DEMO_CHECK_INS.entries()) {
+  const concert = demoConcerts.find((c) => c.id === demo.concertId);
+  if (concert === undefined) continue;
+  checkIns = [
+    ...checkIns,
+    {
+      id: `demo-check-in-${index + 1}`,
+      userId: mockCurrentUserId,
+      concertId: concert.id,
+      createdAt: new Date(Date.parse(concert.startsAt) + demo.minutesAfterStart * 60_000).toISOString(),
+    },
+  ];
+}
+
 const earnedBadgesByUser = new Map<string, readonly EarnedBadge[]>();
 
 /**
