@@ -72,8 +72,10 @@ function BadgeItemBase({ name, state, detail, isNew, icon, accessibilityLabel, t
       <View style={styles.text}>
         <Text
           allowFontScaling={false}
-          // Break only at the soft hyphen in the name („Przygo\u00ADtowany”), never inside other words.
-          android_hyphenationFrequency="none"
+          // "none" makes Android ignore the soft hyphen. "normal" breaks at it with a hyphen
+          // („PRZYGO-TOWANY”); the system may also split other long words in the name, but
+          // with a hyphen – better than a break mid-word without one.
+          android_hyphenationFrequency="normal"
           style={[textStyle("badgeName", level), { color: earned ? c.textOnLaminate : c.textSecondary }]}
         >
           {name}

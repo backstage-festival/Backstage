@@ -52,15 +52,25 @@ const TitleRow = memo(function TitleRow({ header, eventName }: { header: BadgesH
       accessibilityLabel={header.accessibilityLabel}
       style={[styles.titleRow, level > 0 ? styles.titleStacked : null]}
     >
-      <Text allowFontScaling={false} style={[textStyle("titleHero", level), { color: c.textPrimary }]}>
+      <Text
+        allowFontScaling={false}
+        style={[textStyle("titleHero", level), level > 0 ? null : styles.titleFixed, { color: c.textPrimary }]}
+      >
         {t.title}
       </Text>
+      {/* 100 %: the counter takes what the title leaves and wraps (right-aligned) instead of being cut. */}
       <View style={level > 0 ? null : styles.counter}>
-        <Text allowFontScaling={false} style={[textStyle("eyebrow", level), { color: c.textPrimary }]}>
+        <Text
+          allowFontScaling={false}
+          style={[textStyle("eyebrow", level), level > 0 ? null : styles.counterText, { color: c.textPrimary }]}
+        >
           {header.counter}
         </Text>
         {eventName ? (
-          <Text allowFontScaling={false} style={[textStyle("eyebrow", level), { color: c.textSecondary }]}>
+          <Text
+            allowFontScaling={false}
+            style={[textStyle("eyebrow", level), level > 0 ? null : styles.counterText, { color: c.textSecondary }]}
+          >
             {eventName}
           </Text>
         ) : null}
@@ -213,7 +223,9 @@ const styles = StyleSheet.create({
   title: { marginTop: spacing.s3, marginBottom: spacing.s4 },
   titleRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: spacing.s2 },
   titleStacked: { flexDirection: "column", alignItems: "flex-start" },
-  counter: { alignItems: "flex-end" },
+  titleFixed: { flexShrink: 0 },
+  counter: { flexShrink: 1, minWidth: 0, alignItems: "flex-end" },
+  counterText: { textAlign: "right" },
   grid: { gap: GRID_GAP },
   gridRow: { flexDirection: "row", alignItems: "stretch", gap: GRID_GAP },
   cell: { flex: 1 },
