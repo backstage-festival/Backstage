@@ -2,10 +2,13 @@ import { mockCurrentUserId, mockEvent } from "@/mocks/mockData";
 import {
   failNextWrite,
   MOCK_DELAY_MS,
+  mockBadgesDeps,
+  mockCheckInDeps,
   mockMessageDeps,
   mockScheduleDeps,
 } from "@/mocks/mockStoreDeps";
 
+import { createCheckInStore } from "../checkInStore";
 import { createMessageStore } from "../messageStore";
 import { createScheduleStore, selectIsPlanned } from "../scheduleStore";
 
@@ -58,5 +61,29 @@ describe("mock store deps (demo wiring)", () => {
     expect(last?.body).toBe("Jestem pod S1");
     expect(last?.id.startsWith("local-")).toBe(false);
     expect(store.getState().messages.length).toBe(before + 1);
+  });
+
+  it("counts a check-in for the badges right away and keeps earnedAt", async () => {
+    // Own user: the in-memory check-ins and badges live for the whole file.
+    const userId = "u-badges-demo";
+    const checkInStore = createCheckInStore(mockCheckInDeps);
+    const threeStages = async () => {
+      const badges = await settle(mockBadgesDeps.getBadges.execute({ userId }));
+      return badges.find((b) => b.code === "three_stages");
+    };
+
+    await settle(checkInStore.getState().checkIn(userId, mockEvent.id, "c-biala-goraczka")); // s1
+    expect(await threeStages()).toMatchObject({ progress: 1, earned: false, earnedAt: null });
+
+    await settle(checkInStore.getState().checkIn(userId, mockEvent.id, "c-bursztyn-trio")); // s2
+    await settle(checkInStore.getState().checkIn(userId, mockEvent.id, "c-sodium-b2b-ostra")); // s3
+    const before = Date.now();
+    const earned = await threeStages();
+    expect(earned).toMatchObject({ progress: 3, earned: true });
+    expect(Date.parse(earned?.earnedAt ?? "")).toBeGreaterThanOrEqual(before);
+
+    jest.advanceTimersByTime(60_000);
+    // Saved in the repository: the next call returns the first earnedAt.
+    expect((await threeStages())?.earnedAt).toBe(earned?.earnedAt);
   });
 });

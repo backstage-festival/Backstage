@@ -6,11 +6,14 @@
  * `failNextWrite()` makes the next write throw – this shows the optimistic
  * rollback on a phone and during the defence.
  */
+import type { BadgeCode, EarnedBadge } from "@/domain/entities/Badge";
 import type { CheckIn, ScheduleItem } from "@/domain/entities/Schedule";
 import type { OutboxMessage } from "@/domain/entities/OutboxMessage";
 import type { User } from "@/domain/entities/User";
 import type { Unsubscribe } from "@/domain/entities/common";
 import { DomainError } from "@/domain/errors/DomainError";
+import type { IBadgeRepository } from "@/domain/repositories/IBadgeRepository";
+import type { ICheckInRepository } from "@/domain/repositories/ICheckInRepository";
 import type { IEventRepository } from "@/domain/repositories/IEventRepository";
 import type { ILocationService } from "@/domain/repositories/ILocationService";
 import type { IIdGenerator } from "@/domain/repositories/IIdGenerator";
@@ -20,6 +23,7 @@ import type { IOutboxRepository } from "@/domain/repositories/IOutboxRepository"
 import type { IScheduleRepository } from "@/domain/repositories/IScheduleRepository";
 import type { ITransitRepository } from "@/domain/repositories/ITransitRepository";
 import type { AuthStoreDeps } from "@/store/authStore";
+import type { BadgesStoreDeps } from "@/store/badgesStore";
 import type { CheckInStoreDeps } from "@/store/checkInStore";
 import type { LineupStoreDeps } from "@/store/lineupStore";
 import type { MessageStoreDeps } from "@/store/messageStore";
@@ -35,6 +39,7 @@ import {
 } from "@/store/settingsStore";
 import type { TransitStoreDeps } from "@/store/transitStore";
 import { AddToScheduleUseCase } from "@/use-cases/AddToScheduleUseCase";
+import { GetBadgesUseCase } from "@/use-cases/GetBadgesUseCase";
 import { GetNearbyStopsUseCase } from "@/use-cases/GetNearbyStopsUseCase";
 import type { CheckInResult } from "@/use-cases/CheckInUseCase";
 import { QueueMessageUseCase } from "@/use-cases/QueueMessageUseCase";
@@ -391,4 +396,51 @@ export const mockPlacesDeps: PlacesStoreDeps = {
   loadPlaces: (userId) => savedPlaceRepository.getForUser(userId),
   removePlace: (placeId) => savedPlaceRepository.remove(placeId),
   renamePlace: (place) => savedPlaceRepository.save(place),
+};
+
+/* ------------------------------------------------------------------ */
+/* Badges (S09)                                                         */
+/* ------------------------------------------------------------------ */
+const earnedBadgesByUser = new Map<string, readonly EarnedBadge[]>();
+
+/**
+ * In-memory user_badges: one row per (user, code), first save wins.
+ * saveEarned uses delay(), not write(): opening the Badges screen must not
+ * consume failNextWrite(), which is reserved for the optimistic-rollback demo.
+ */
+const badgeRepository: IBadgeRepository = {
+  getEarned: async (userId) => {
+    await read();
+    return earnedBadgesByUser.get(userId) ?? [];
+  },
+  saveEarned: async (userId, code: BadgeCode, earnedAt) => {
+    await delay();
+    const earned = earnedBadgesByUser.get(userId) ?? [];
+    if (earned.some((badge) => badge.code === code)) return;
+    earnedBadgesByUser.set(userId, [...earned, { code, earnedAt }]);
+  },
+};
+
+/**
+ * Reads the same `checkIns` array mockCheckInDeps writes to, so a check-in
+ * made in checkInStore counts for the badges right away. `exists` and `save`
+ * only satisfy the interface – nothing in the mocks calls them yet.
+ */
+const checkInRepository: ICheckInRepository = {
+  getForUser: async (userId) => {
+    await delay();
+    return checkIns.filter((c) => c.userId === userId);
+  },
+  exists: async (userId, concertId) =>
+    checkIns.some((c) => c.userId === userId && c.concertId === concertId),
+  save: async (checkIn) => {
+    await write();
+    checkIns = [...checkIns, checkIn];
+  },
+};
+
+export const mockBadgesDeps: BadgesStoreDeps = {
+  getBadges: new GetBadgesUseCase(eventRepository, checkInRepository, badgeRepository),
+  loadCheckIns: mockCheckInDeps.loadCheckIns,
+  now: () => Date.now(),
 };
