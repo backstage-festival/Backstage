@@ -208,6 +208,18 @@ export function newBadgeAnnouncement(code: BadgeCode): string {
   return b.a11y.newBadge(spokenBadgeName(code));
 }
 
+/**
+ * One announcement for all badges earned in a load: TalkBack interrupts an
+ * announcement with the next one, so separate calls would cut off all but
+ * the last. Codes in tile order; null when there is nothing new.
+ */
+export function newBadgesAnnouncement(codes: ReadonlySet<BadgeCode>): string | null {
+  const ordered = BADGE_ORDER.filter((code) => codes.has(code));
+  const [first] = ordered;
+  if (first === undefined) return null;
+  return ordered.length === 1 ? newBadgeAnnouncement(first) : b.screenA11y.newBadges(ordered.map(spokenBadgeName));
+}
+
 /* ------------------------------------------------------------------ */
 /* Header                                                               */
 /* ------------------------------------------------------------------ */
@@ -219,7 +231,8 @@ export interface BadgesHeader {
   readonly accessibilityLabel: string;
 }
 
-export function badgesHeader(badges: readonly Pick<Badge, "earned">[], eventName: string): BadgesHeader {
+/** No event (line-up not on the phone) → the label ends after the counter. */
+export function badgesHeader(badges: readonly Pick<Badge, "earned">[], eventName: string | null): BadgesHeader {
   const earned = badges.filter((badge) => badge.earned).length;
   const counter = b.counter(earned, badges.length);
   return { counter, accessibilityLabel: b.a11y.header(counter, eventName) };

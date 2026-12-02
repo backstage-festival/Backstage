@@ -10,6 +10,7 @@ import {
   buildCheckInRows,
   checkInsHeader,
   newBadgeAnnouncement,
+  newBadgesAnnouncement,
   shortDayTime,
   sortBadges,
   spokenBadgeName,
@@ -170,6 +171,16 @@ describe("sortBadges / buildBadgeItems", () => {
   });
 });
 
+describe("newBadgesAnnouncement", () => {
+  it("is null without new badges, one sentence for one, a list in tile order for more", () => {
+    expect(newBadgesAnnouncement(new Set())).toBeNull();
+    expect(newBadgesAnnouncement(new Set<BadgeCode>(["night_owl"]))).toBe("Nowa odznaka: Nocny marek");
+    expect(newBadgesAnnouncement(new Set<BadgeCode>(["night_owl", "prepared"]))).toBe(
+      "Nowe odznaki: Przygotowany, Nocny marek",
+    );
+  });
+});
+
 describe("newBadgeAnnouncement", () => {
   it("names the badge without the soft hyphen", () => {
     expect(newBadgeAnnouncement("prepared")).toBe("Nowa odznaka: Przygotowany");
@@ -183,6 +194,11 @@ describe("badgesHeader", () => {
       "Stocznia Sound",
     );
     expect(header).toEqual({ counter: "3 z 6", accessibilityLabel: "Odznaki. 3 z 6, Stocznia Sound" });
+  });
+
+  it("leaves the event out when there is none", () => {
+    expect(badgesHeader([{ earned: true }], null).accessibilityLabel).toBe("Odznaki. 1 z 1");
+    expect(badgesHeader([{ earned: true }], "").accessibilityLabel).toBe("Odznaki. 1 z 1");
   });
 
   it("does not assume a number of badges", () => {

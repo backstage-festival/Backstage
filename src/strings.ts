@@ -640,11 +640,36 @@ export const strings = {
       /** The „NOWE” tag is part of the tile label (StatusTag is never read on its own). */
       withNew: (label: string) => `${label}, nowa`,
       /** „Odznaki. 3 z 6, Stocznia Sound” – the screen header has accessibilityRole="header", TalkBack adds „nagłówek”. */
-      header: (counter: string, eventName: string) => `Odznaki. ${counter}, ${eventName}`,
+      header: (counter: string, eventName: string | null) =>
+        eventName === null || eventName === "" ? `Odznaki. ${counter}` : `Odznaki. ${counter}, ${eventName}`,
       /** „Wilga i Fale, Scena 1 Główna, piątek 20:22” */
       checkIn: (artist: string, stage: string | null, when: string | null) =>
         [artist, stage, when].filter((part): part is string => part !== null).join(", "),
       stage: (stageNumber: number, stageName: string) => `Scena ${stageNumber} ${stageName}`,
+    },
+    /** S09 screen */
+    title: "Odznaki",
+    back: "Plan",
+    /** „Check-in to potwierdzenie, że jesteś pod sceną (do 50 m od niej). Działa bez zasięgu.” */
+    definition: (meters: number) =>
+      `Check-in to potwierdzenie, że jesteś pod sceną (do ${meters} m od niej). Działa bez zasięgu.`,
+    empty: {
+      /** „Odznaki · 0 z 6” */
+      eyebrow: (counter: string) => `Odznaki · ${counter}`,
+      title: "Jeszcze bez odznak",
+      body: "Odznaki zdobywasz check-inem pod sceną. Pierwszą dostaniesz za pobranie danych w „Przygotuj się”.",
+      prepare: "Przygotuj się",
+    },
+    error: {
+      eyebrow: "Nie wczytano odznak",
+      title: "Nie udało się wczytać odznak",
+      body: "Odznaki liczą się w telefonie, bez zasięgu. Spróbuj jeszcze raz.",
+      retry: "Ponów",
+    },
+    screenA11y: {
+      back: "Wraca do planu",
+      /** Several badges at once: one announcement, so TalkBack does not cut the earlier ones off. */
+      newBadges: (names: readonly string[]) => `Nowe odznaki: ${names.join(", ")}`,
     },
   },
 } as const;
