@@ -11,10 +11,12 @@ import {
   mockSettingsDeps,
   mockTransitDeps,
 } from "@/mocks/mockStoreDeps";
+import { mockDataPackDeps } from "@/mocks/mockDataPack";
 
 import { type AuthState, createAuthStore } from "./authStore";
 import { type CheckInState, createCheckInStore } from "./checkInStore";
 import { type ConnectionState, createConnectionStore } from "./connectionStore";
+import { createDataPackStore, type DataPackState, shouldAutoStartAfterLoad } from "./dataPackStore";
 import { createLineupStore, type LineupState } from "./lineupStore";
 import { createMessageStore, type MessageState } from "./messageStore";
 import { createPlacesStore, type PlacesState } from "./placesStore";
@@ -34,13 +36,27 @@ export const connectionStore = createConnectionStore({
   network: mockNetworkService,
   onOnline: () => {
     void messageStore.getState().sync();
+    // S02 „Pobierz samo, gdy wróci zasięg” – dataPackStore is defined below, read at call time.
+    void dataPackStore.getState().startIfArmed();
   },
 });
 
 // TEMP: mock deps until #32 (DI)
-// Event and transit data, not user data: left out of resetOnLogout on purpose.
+// Event, transit and dataset data, not user data: left out of resetOnLogout on purpose.
 export const lineupStore = createLineupStore(mockLineupDeps);
 export const transitStore = createTransitStore(mockTransitDeps);
+// Datasets on the phone. The download runs here, not in a component – it goes on
+// after the S02 modal closes. TODO(#71 Q5): load(mockDataPackEventId) until the
+// event comes from the session.
+export const dataPackStore = createDataPackStore(mockDataPackDeps);
+
+// App-lifetime subscription: the network came back during load(), when onOnline's
+// startIfArmed() was rejected – start once the load ends.
+dataPackStore.subscribe((state, previous) => {
+  if (shouldAutoStartAfterLoad(previous, state, connectionStore.getState().online)) {
+    void dataPackStore.getState().startIfArmed();
+  }
+});
 
 // App-lifetime subscription: logout clears the user-scoped stores.
 resetOnLogout(authStore, [scheduleStore, messageStore, checkInStore, settingsStore, placesStore]);
@@ -79,6 +95,10 @@ export function useSettingsStore<T>(selector: (state: SettingsState) => T): T {
   return useStore(settingsStore, selector);
 }
 
+export function useDataPackStore<T>(selector: (state: DataPackState) => T): T {
+  return useStore(dataPackStore, selector);
+}
+
 export function useTransitStore<T>(selector: (state: TransitState) => T): T {
   return useStore(transitStore, selector);
 }
@@ -88,6 +108,24 @@ export type { AuthError, SessionUser } from "./authStore";
 export { selectIsCheckedIn, selectIsCheckInPending } from "./checkInStore";
 export type { CheckInError } from "./checkInStore";
 export { toConnectionBarState } from "./connectionStore";
+export {
+  PACKAGE_ROWS,
+  selectDataset,
+  selectDoneCount,
+  selectPackagePercent,
+  selectSyncProgress,
+} from "./dataPackStore";
+export type {
+  DataPackError,
+  DataPackPhase,
+  DatasetEntry,
+  DatasetKind,
+  DownloadFailure,
+  StepsReached,
+  PackageInfo,
+  PackageProgress,
+  PackageStep,
+} from "./dataPackStore";
 export { selectHasLineup } from "./lineupStore";
 export type { Lineup, LineupError } from "./lineupStore";
 export {

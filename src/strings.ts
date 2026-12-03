@@ -679,4 +679,185 @@ export const strings = {
       forgotHint: "Otwiera stronę resetu hasła",
     },
   },
+
+  /** S02 · Przygotuj się (E02a–c, E10d). One package download (EventPackageDownloader). */
+  prepare: {
+    title: "Przygotuj się",
+    body: {
+      // No „mapę terenu”: the map and the site plan ship in the app (PR #45 review).
+      start:
+        "Pobierz dane, póki masz sieć: line-up (listę koncertów), przystanki, odjazdy i pogodę. Na terenie stoczni zasięg potrafi zniknąć na długo.",
+      downloading: "Pobieranie trwa też po zamknięciu okna. Nie wyłączaj Wi-Fi.",
+    },
+    close: "Zamknij",
+    closeWhileDownloading: "Zamknij, pobieranie trwa dalej",
+    dataset: {
+      lineup: "Line-up",
+      stops: "Przystanki",
+      departures: "Odjazdy",
+      weather: "Pogoda",
+    },
+    /** „przy …” – the row in the locative case (E10d banner). */
+    datasetLocative: {
+      lineup: "line-upie",
+      stops: "przystankach",
+      departures: "odjazdach",
+      weather: "pogodzie",
+    },
+    /** E10d: the transaction failed after every row was fetched. */
+    savingLocative: "zapisie danych",
+    /**
+     * TODO(#32): the timetable range and the forecast length are not in the
+     * package info – fixed until the package carries them.
+     */
+    datasetExtra: {
+      departures: "rozkład 2–4.07",
+      weather: "prognoza 3 dni",
+    },
+    meta: {
+      notDownloaded: "nie pobrano",
+      /** Row fetched, the package is not saved yet. */
+      downloaded: "pobrano",
+      downloadedAt: (when: string) => `pobrano ${when}`,
+      today: (time: string) => `dziś ${time}`,
+      dateTime: (date: string, time: string) => `${date}, ${time}`,
+      day: (day: number, month: string) => `${day}.${month}`,
+      /** E10d: the row the download broke at (C13 „Błąd”). */
+      notSaved: "nie zapisano",
+    },
+    /** Right column of DatasetRow (C13). Uppercase comes from the text style. */
+    row: {
+      waiting: "Czeka",
+      downloading: "Pobiera",
+      stale: "Stare",
+      failed: "Błąd",
+      missing: "–",
+    },
+    a11y: {
+      row: (name: string, parts: readonly string[]) => [name, ...parts].join(", "),
+      waiting: "czeka",
+      downloading: "pobieranie",
+      stale: "stare dane",
+      failed: "błąd",
+      count: (n: number) => `${n} ${plural(n, "zbiór", "zbiory", "zbiorów")}`,
+      ready: (band: string, title: string, meta: string) => (meta === "" ? `${title}. ${band}.` : `${title}. ${band}. ${meta}.`),
+      banner: (title: string, body: string) => `${title}. ${body}`,
+      /** ProgressSummary, one TalkBack stop. */
+      summaryDownloading: (done: number, total: number, percent: number) =>
+        `Pobrano ${done} z ${total} zbiorów, ${percent} procent`,
+      summarySaving: (percent: number) => `Zapisywanie danych, ${percent} procent`,
+      summaryStoppedAt: (percent: number) => `Przerwano przy ${percent} procent`,
+    },
+    /** Line over the list; the percent = steps done / all steps of the package download. */
+    summary: {
+      count: (n: number) => `Zbiory · ${n}`,
+      done: (done: number, total: number) => `${done} z ${total} gotowe`,
+      saving: "Zapisywanie…",
+      stoppedAt: (percent: number) => `Przerwano przy ${percent}%`,
+      percent: (n: number) => `${n}%`,
+    },
+    action: {
+      start: "Pobierz dane wydarzenia",
+      startCaption: "Najlepiej przez Wi-Fi",
+      stop: "Przerwij pobieranie",
+      stopCaption: (hasPrevious: boolean) =>
+        hasPrevious
+          ? "Przerwanie niczego nie zapisze · działają dane z poprzedniego pobrania"
+          : "Przerwanie niczego nie zapisze",
+      /** After „Przerwij”: the same button as start, from the beginning. */
+      restartCaption: "Zacznie od początku · najlepiej przez Wi-Fi",
+      retry: "Ponów",
+      retryCaption: (hasPrevious: boolean) =>
+        hasPrevious ? "Zacznie od początku · działają dane z poprzedniego pobrania" : "Zacznie od początku",
+      toPlan: "Do planu",
+      toPlanCaption: "Odśwież rano, jeśli line-up się zmieni",
+    },
+    /** Plain notice over the list after „Przerwij pobieranie” – not an error. */
+    stopped: (hasPrevious: boolean) =>
+      hasPrevious
+        ? "Pobieranie przerwane. Nic nie zostało zapisane. Działają dane z poprzedniego pobrania."
+        : "Pobieranie przerwane. Nic nie zostało zapisane.",
+    /** E10d: one transaction, so nothing of the download is on the phone. */
+    banner: {
+      title: "Pobieranie przerwane",
+      network: (where: string, percent: number, hasPrevious: boolean) =>
+        `Połączenie zerwało się przy ${where} (${percent}%). ${
+          hasPrevious
+            ? "Nic nie zostało zapisane – działają dane z poprzedniego pobrania."
+            : "Nic nie zostało zapisane. Spróbuj ponownie, gdy będzie zasięg."
+        }`,
+      unknown: (where: string, percent: number, hasPrevious: boolean) =>
+        `Coś poszło nie tak przy ${where} (${percent}%). ${
+          hasPrevious
+            ? "Nic nie zostało zapisane – działają dane z poprzedniego pobrania."
+            : "Nic nie zostało zapisane. Spróbuj ponownie."
+        }`,
+    },
+    ready: {
+      /** „4/4 zbiorów” reads „4 z 4 zbiorów” – always the genitive plural. */
+      band: (done: number, total: number) => `${done}/${total} zbiorów`,
+      title: "Gotowe do pracy offline",
+      meta: (when: string) => `Aktualne na ${when}`,
+    },
+    offline: {
+      eyebrow: "Brak zasięgu",
+      title: "Pobieranie niemożliwe",
+      body: "Pobrane zbiory działają. Resztę pobierzesz, gdy wróci sieć.",
+      action: "Pobierz samo, gdy wróci zasięg",
+    },
+    loadFailed: {
+      eyebrow: "Błąd odczytu",
+      title: "Nie udało się wczytać zbiorów",
+      body: "Dane w telefonie są bezpieczne. Spróbuj jeszcze raz.",
+      retry: "Spróbuj ponownie",
+    },
+  },
+
+  /** S02 part C: ConnectionBar while downloading, auto-download, TalkBack announcements. */
+  dataPack: {
+    bar: {
+      /** E02b: „Pobieranie danych 2/4”. */
+      downloading: "Pobieranie danych",
+      a11y: (done: number, total: number) => `Pobieranie danych: ${done} z ${total}.`,
+    },
+    /** Offline variant, armed – not on the boards. */
+    autoStart: {
+      disarm: "Nie pobieraj samo",
+      armedCaption: "Pobieranie ruszy samo, gdy wróci zasięg",
+    },
+    /** Grammatical gender of the dataset names, for „pobrany / pobrana / pobrane”. */
+    datasetGender: {
+      lineup: "m",
+      stops: "pl",
+      departures: "pl",
+      weather: "f",
+    },
+    announce: {
+      started: "Pobieranie rozpoczęte.",
+      datasetDone: (name: string, gender: "m" | "f" | "pl", done: number, total: number) =>
+        `${name} ${gender === "m" ? "pobrany" : gender === "f" ? "pobrana" : "pobrane"}. ${done} z ${total} gotowe.`,
+      saving: "Zapisywanie danych.",
+      stopped: "Pobieranie przerwane. Nic nie zostało zapisane.",
+      complete: "Wszystkie zbiory pobrane. Gotowe do pracy offline.",
+    },
+  },
+
+  /** TEMP until #32: dev panel on S02 (only in __DEV__ builds). */
+  dev: {
+    title: "Dev",
+    failAtDepartures: "Zerwij przy odjazdach",
+    slow: "Wolno",
+    fast: "Szybko",
+    goOffline: "Offline",
+    goOnline: "Online",
+    resetMock: "Reset mocka",
+    saveDespiteAbort: "Zapisz mimo przerwania",
+    a11y: {
+      failAtDepartures: "Dev: zerwij połączenie przy pobieraniu odjazdów",
+      saveDespiteAbort: "Dev: następne pobieranie zapisze paczkę mimo przerwania",
+      speed: (fast: boolean) => (fast ? "Dev: szybkie pobieranie, krok co 0,2 sekundy" : "Dev: wolne pobieranie, krok co 2 sekundy"),
+      network: (online: boolean) => (online ? "Dev: przełącz na offline" : "Dev: przełącz na online"),
+      resetMock: "Dev: przywróć mock do stanu startowego",
+    },
+  },
 } as const;
