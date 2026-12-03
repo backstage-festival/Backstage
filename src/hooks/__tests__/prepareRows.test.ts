@@ -2,7 +2,11 @@ import {
   type DataPackData,
   type DatasetEntry,
   type DatasetKind,
+  isSavingAfter,
   PACKAGE_ROWS,
+  PACKAGE_STEPS,
+  type PackageStep,
+  rowsAfterFailure,
   rowsDuring,
 } from "@/store/dataPackStore";
 import { strings } from "@/strings";
@@ -10,12 +14,12 @@ import type { DatasetRowState } from "@/types/components";
 
 import {
   type AnnouncementSnapshot,
-  type PrepareVariant,
   announcementSnapshot,
   buildPrepareView,
   prepareAction,
   prepareAnnouncement,
   prepareBanner,
+  type PrepareVariant,
   prepareVariant,
   progressSummary,
   readyCard,
@@ -43,7 +47,10 @@ const data = (
   downloadedAt: null,
   stale: false,
   saving: false,
+  completedSteps: 0,
+  totalSteps: 6,
   lastError: null,
+  lastStop: null,
   autoStartArmed: false,
   ...overrides,
 });
@@ -51,17 +58,35 @@ const data = (
 /** E02a: package from 28.06, 19:12, stale. */
 const e02a = () => data(all("stale"), { downloadedAt: OLD, stale: true });
 /** E02c: package saved today 14:02. */
-const e02c = () => data(all("done"), { phase: "done", downloadedAt: TODAY_1402 });
-/** E10d: dropped at departures, rows back to E02a. */
-const e10d = (kind: "network" | "unknown" = "network", downloadedAt: string | null = OLD) =>
+const e02c = () => data(all("done"), { phase: "done", downloadedAt: TODAY_1402, completedSteps: 6 });
+/** E10d: dropped at departures after 3 of 6 steps, rows back to the package on the phone. */
+const e10d = (
+  kind: "network" | "unknown" = "network",
+  downloadedAt: string | null = OLD,
+  failedRow: DatasetKind | null = "departures",
+  completedSteps = 3,
+): DataPackData => {
+  const info = { downloadedAt, stale: downloadedAt !== null };
+  const lastError = { kind, failedRow, completedSteps, totalSteps: 6 };
+  return data(rowsAfterFailure(info, lastError), { ...info, phase: "failed", completedSteps, lastError });
+};
+/** „Przerwij” after 3 of 6 steps. */
+const stopped = (downloadedAt: string | null = OLD) =>
   data(downloadedAt === null ? all("missing") : all("stale"), {
-    phase: "failed",
+    phase: "stopped",
     downloadedAt,
     stale: downloadedAt !== null,
-    lastError: { kind, failedRow: "departures" },
+    completedSteps: 3,
+    lastStop: { completedSteps: 3, totalSteps: 6 },
   });
-const downloading = (lastStep: Parameters<typeof rowsDuring>[0], saving = false) =>
-  data(rowsDuring(lastStep), { phase: "downloading", downloadedAt: OLD, stale: true, saving });
+const downloading = (lastStep: PackageStep | null, downloadedAt: string | null = OLD) =>
+  data(rowsDuring(lastStep), {
+    phase: "downloading",
+    downloadedAt,
+    stale: downloadedAt !== null,
+    saving: isSavingAfter(lastStep),
+    completedSteps: lastStep === null ? 0 : PACKAGE_STEPS.indexOf(lastStep) + 1,
+  });
 
 describe("dates", () => {
   it("formats today and other days in Europe/Warsaw", () => {
@@ -103,10 +128,15 @@ describe("toDatasetRow", () => {
     });
   });
 
-  it("downloading: „pobieranie…”", () => {
+  it("downloading: only the extra, as waiting; none without one", () => {
     expect(row("departures", "downloading", "downloading")).toMatchObject({
-      meta: "pobieranie…",
-      accessibilityLabel: "Odjazdy, pobieranie",
+      meta: "rozkład 2–4.07",
+      accessibilityLabel: "Odjazdy, rozkład 2–4.07, pobieranie",
+    });
+    expect(row("weather", "downloading", "downloading").meta).toBe("prognoza 3 dni");
+    expect(row("lineup", "downloading", "downloading")).toMatchObject({
+      meta: "",
+      accessibilityLabel: "Line-up, pobieranie",
     });
   });
 
@@ -121,20 +151,16 @@ describe("toDatasetRow", () => {
     expect(toDatasetRow(entry("lineup", "done"), "done", null, NOW).meta).toBe("pobrano");
   });
 
-  it("failed (C13 state, not set by the store): „błąd”", () => {
-    expect(row("stops", "failed").meta).toBe("błąd");
+  it("failed (E10d, the row the connection dropped at): „nie zapisano”", () => {
+    expect(row("departures", "failed", "failed")).toMatchObject({
+      state: "failed",
+      meta: "nie zapisano",
+      accessibilityLabel: "Odjazdy, błąd, nie zapisano",
+    });
   });
 
   it("uses the E02 icons", () => {
     expect(KINDS.map((kind) => row(kind, "missing").icon)).toEqual(["plan", "pin", "return", "weather"]);
-  });
-
-  it("has no sizes, percents or estimates", () => {
-    const props = row("departures", "downloading", "downloading");
-    expect(props).not.toHaveProperty("progress");
-    expect(props).not.toHaveProperty("percent");
-    expect(props).not.toHaveProperty("metaTail");
-    expect(props.meta).not.toMatch(/MB|%/);
   });
 });
 
@@ -144,44 +170,92 @@ describe("prepareVariant", () => {
   });
 
   it("downloading wins over everything, also while saving with every row done", () => {
-    expect(prepareVariant(downloading("weather", true), false)).toBe("downloading");
+    expect(prepareVariant(downloading("weather"), false)).toBe("downloading");
   });
 
   it("failed wins over done and offline (E10d)", () => {
     expect(prepareVariant(e10d(), false)).toBe("failed");
-    expect(prepareVariant({ ...e02c(), phase: "failed", lastError: { kind: "network", failedRow: null } }, true)).toBe(
-      "failed",
-    );
+    expect(prepareVariant({ ...e02c(), phase: "failed", lastError: e10d().lastError }, true)).toBe("failed");
   });
 
   it("keeps failed while a reload keeps the download error", () => {
     expect(prepareVariant({ ...e10d(), phase: "loading" }, true)).toBe("failed");
   });
 
-  it("done when every row is done", () => {
+  it("done wins over offline and stopped", () => {
     expect(prepareVariant(e02c(), false)).toBe("done");
+    expect(prepareVariant({ ...e02c(), phase: "stopped" }, true)).toBe("done");
   });
 
-  it("offline, otherwise start; unknown network is not offline", () => {
-    expect(prepareVariant(e02a(), false)).toBe("offline");
+  it("offline wins over stopped", () => {
+    expect(prepareVariant(stopped(), false)).toBe("offline");
+  });
+
+  it("stopped, also while a reload keeps lastStop; otherwise start", () => {
+    expect(prepareVariant(stopped(), true)).toBe("stopped");
+    expect(prepareVariant({ ...stopped(), phase: "loading" }, true)).toBe("stopped");
     expect(prepareVariant(e02a(), null)).toBe("start");
     expect(prepareVariant(e02a(), true)).toBe("start");
   });
 });
 
 describe("progressSummary", () => {
-  it("start / done: „Zbiory · 4” without sizes", () => {
-    expect(progressSummary(e02a(), "start")).toEqual({ label: "Zbiory · 4", accessibilityLabel: "4 zbiory" });
-    expect(progressSummary(e02c(), "done").label).toBe("Zbiory · 4");
+  it("start / done: „Zbiory · 4”, no percent, no bar", () => {
+    expect(progressSummary(e02a(), "start")).toEqual({
+      label: "Zbiory · 4",
+      percent: null,
+      bar: null,
+      accessibilityLabel: "4 zbiory",
+    });
+    expect(progressSummary(e02c(), "done")).toMatchObject({ label: "Zbiory · 4", bar: null });
   });
 
-  it("downloading: „2 z 4 gotowe”, then „Zapisywanie…”", () => {
-    expect(progressSummary(downloading("stops"), "downloading").label).toBe("2 z 4 gotowe");
-    expect(progressSummary(downloading("weather", true), "downloading").label).toBe("Zapisywanie…");
+  it("downloading: „2 z 4 gotowe” + „33%”, ink bar, one spoken label", () => {
+    expect(progressSummary(downloading("stops"), "downloading")).toEqual({
+      label: "2 z 4 gotowe",
+      percent: "33%",
+      bar: { progress: 0.33, tone: "ink" },
+      accessibilityLabel: "Pobrano 2 z 4 zbiorów, 33 procent",
+    });
   });
 
-  it("failed: „Nic nie zapisano”", () => {
-    expect(progressSummary(e10d(), "failed").label).toBe("Nic nie zapisano");
+  it("before the first step: 0%", () => {
+    expect(progressSummary(downloading(null), "downloading")).toMatchObject({
+      label: "0 z 4 gotowe",
+      percent: "0%",
+      bar: { progress: 0, tone: "ink" },
+    });
+  });
+
+  it("saving: „Zapisywanie…” + „83%”, ink bar", () => {
+    expect(progressSummary(downloading("weather"), "downloading")).toEqual({
+      label: "Zapisywanie…",
+      percent: "83%",
+      bar: { progress: 0.83, tone: "ink" },
+      accessibilityLabel: "Zapisywanie danych, 83 procent",
+    });
+  });
+
+  it("failed: „Przerwano przy 50%”, error bar at 50%", () => {
+    expect(progressSummary(e10d(), "failed")).toEqual({
+      label: "Przerwano przy 50%",
+      percent: null,
+      bar: { progress: 0.5, tone: "error" },
+      accessibilityLabel: "Przerwano przy 50 procent",
+    });
+  });
+
+  it("failed keeps the error's steps after a reload reset the counters", () => {
+    expect(progressSummary({ ...e10d(), completedSteps: 0 }, "failed").label).toBe("Przerwano przy 50%");
+  });
+
+  it("stopped: „Przerwano przy 50%”, secondary bar", () => {
+    expect(progressSummary(stopped(), "stopped")).toEqual({
+      label: "Przerwano przy 50%",
+      percent: null,
+      bar: { progress: 0.5, tone: "secondary" },
+      accessibilityLabel: "Przerwano przy 50 procent",
+    });
   });
 
   it("does not throw on an empty list", () => {
@@ -200,9 +274,24 @@ describe("prepareAction", () => {
     });
   });
 
-  it("downloading and loading: no button", () => {
-    expect(prepareAction(downloading("event"), "downloading")).toBeNull();
-    expect(prepareAction(data([]), "loading")).toBeNull();
+  it("downloading: secondary „Przerwij pobieranie”, mentions the previous data only if there is any", () => {
+    expect(prepareAction(downloading("event"), "downloading")).toEqual({
+      kind: "stop",
+      label: "Przerwij pobieranie",
+      variant: "secondary",
+      caption: "Przerwanie niczego nie zapisze · działają dane z poprzedniego pobrania",
+    });
+    expect(prepareAction(downloading("event", null), "downloading")?.caption).toBe("Przerwanie niczego nie zapisze");
+  });
+
+  it("stopped: „Pobierz dane wydarzenia” from the beginning", () => {
+    expect(prepareAction(stopped(), "stopped")).toEqual({
+      kind: "start",
+      label: "Pobierz dane wydarzenia",
+      variant: "primary",
+      icon: "download",
+      caption: "Zacznie od początku · najlepiej przez Wi-Fi",
+    });
   });
 
   it("failed: „Ponów” from the beginning, mentions the previous data only if there is any", () => {
@@ -234,46 +323,55 @@ describe("prepareAction", () => {
       caption: "Pobieranie ruszy samo, gdy wróci zasięg",
     });
   });
+
+  it("loading: no button", () => {
+    expect(prepareAction(data([]), "loading")).toBeNull();
+  });
 });
 
 describe("prepareBanner", () => {
   it("network with previous data (E10d)", () => {
     expect(prepareBanner(e10d(), "failed")).toEqual({
       title: "Pobieranie przerwane",
-      body: "Połączenie zerwało się przy odjazdach. Nic nie zostało zapisane – działają dane z poprzedniego pobrania.",
+      body: "Połączenie zerwało się przy odjazdach (50%). Nic nie zostało zapisane – działają dane z poprzedniego pobrania.",
       accessibilityLabel:
-        "Pobieranie przerwane. Połączenie zerwało się przy odjazdach. Nic nie zostało zapisane – działają dane z poprzedniego pobrania.",
+        "Pobieranie przerwane. Połączenie zerwało się przy odjazdach (50%). Nic nie zostało zapisane – działają dane z poprzedniego pobrania.",
     });
   });
 
   it("network without previous data: try again when there is signal", () => {
     expect(prepareBanner(e10d("network", null), "failed")?.body).toBe(
-      "Połączenie zerwało się przy odjazdach. Nic nie zostało zapisane. Spróbuj ponownie, gdy będzie zasięg.",
+      "Połączenie zerwało się przy odjazdach (50%). Nic nie zostało zapisane. Spróbuj ponownie, gdy będzie zasięg.",
     );
   });
 
-  it("unknown: „Coś poszło nie tak przy …”", () => {
+  it("unknown: „Coś poszło nie tak przy …”, with and without previous data", () => {
     expect(prepareBanner(e10d("unknown"), "failed")?.body).toBe(
-      "Coś poszło nie tak przy odjazdach. Nic nie zostało zapisane – działają dane z poprzedniego pobrania.",
+      "Coś poszło nie tak przy odjazdach (50%). Nic nie zostało zapisane – działają dane z poprzedniego pobrania.",
     );
     expect(prepareBanner(e10d("unknown", null), "failed")?.body).toBe(
-      "Coś poszło nie tak przy odjazdach. Nic nie zostało zapisane. Spróbuj ponownie.",
+      "Coś poszło nie tak przy odjazdach (50%). Nic nie zostało zapisane. Spróbuj ponownie.",
     );
   });
 
-  it("a failure while saving names the save", () => {
-    const saving = { ...e10d(), lastError: { kind: "unknown" as const, failedRow: null } };
-    expect(prepareBanner(saving, "failed")?.body).toMatch(/^Coś poszło nie tak przy zapisie danych\./);
+  it("a failure while saving names the save (83%)", () => {
+    expect(prepareBanner(e10d("unknown", OLD, null, 5), "failed")?.body).toBe(
+      "Coś poszło nie tak przy zapisie danych (83%). Nic nie zostało zapisane – działają dane z poprzedniego pobrania.",
+    );
+    expect(prepareBanner(e10d("network", null, null, 5), "failed")?.body).toBe(
+      "Połączenie zerwało się przy zapisie danych (83%). Nic nie zostało zapisane. Spróbuj ponownie, gdy będzie zasięg.",
+    );
   });
 
-  it("is null outside failed or without a download error", () => {
+  it("is null outside failed, after a stop or without a download error", () => {
     expect(prepareBanner(e10d(), "start")).toBeNull();
+    expect(prepareBanner(stopped(), "stopped")).toBeNull();
     expect(prepareBanner({ ...e10d(), lastError: { kind: "loadFailed" } }, "failed")).toBeNull();
   });
 });
 
 describe("readyCard", () => {
-  it("„4/4 zbiorów”, no sizes, „Aktualne na dziś 14:02” (E02c)", () => {
+  it("„4/4 zbiorów”, „Aktualne na dziś 14:02” (E02c)", () => {
     expect(readyCard(e02c(), "done", NOW)).toEqual({
       band: "4/4 zbiorów",
       title: "Gotowe do pracy offline",
@@ -297,25 +395,59 @@ describe("readyCard", () => {
 describe("buildPrepareView", () => {
   it("E02a: start body, rows in PACKAGE_ROWS order", () => {
     const view = buildPrepareView(e02a(), true, NOW);
-    expect(view).toMatchObject({ variant: "start", body: strings.prepare.body.start, banner: null, ready: null });
+    expect(view).toMatchObject({
+      variant: "start",
+      body: strings.prepare.body.start,
+      banner: null,
+      stoppedNotice: null,
+      ready: null,
+    });
     expect(view.rows.map((r) => r.key)).toEqual(["lineup", "stops", "departures", "weather"]);
   });
 
-  it("E02b: downloading body only, no button and no line in its place", () => {
+  it("E02b: downloading body, „Przerwij pobieranie”", () => {
     const view = buildPrepareView(downloading("event"), true, NOW);
-    expect(view).toMatchObject({ variant: "downloading", body: strings.prepare.body.downloading, action: null });
-    expect(view).not.toHaveProperty("note");
+    expect(view).toMatchObject({
+      variant: "downloading",
+      body: strings.prepare.body.downloading,
+      action: { kind: "stop" },
+    });
     expect(view.rows.map((r) => [r.state, r.meta])).toEqual([
       ["done", "pobrano"],
-      ["downloading", "pobieranie…"],
+      ["downloading", ""],
       ["waiting", "rozkład 2–4.07"],
       ["waiting", "prognoza 3 dni"],
     ]);
   });
 
-  it("E02c / E10d: no body", () => {
+  it("stopped: a plain notice (no banner), rows as before the start, none failed", () => {
+    const view = buildPrepareView(stopped(), true, NOW);
+    expect(view).toMatchObject({
+      variant: "stopped",
+      body: strings.prepare.body.start,
+      banner: null,
+      stoppedNotice: "Pobieranie przerwane. Nic nie zostało zapisane. Działają dane z poprzedniego pobrania.",
+    });
+    expect(view.rows.map((r) => r.state)).toEqual(["stale", "stale", "stale", "stale"]);
+    expect(buildPrepareView(stopped(null), true, NOW).stoppedNotice).toBe(
+      "Pobieranie przerwane. Nic nie zostało zapisane.",
+    );
+  });
+
+  it("E10d: no body, the banner, the broken row failed", () => {
+    const view = buildPrepareView(e10d(), true, NOW);
+    expect(view).toMatchObject({ variant: "failed", body: null, stoppedNotice: null });
+    expect(view.banner).not.toBeNull();
+    expect(view.rows.map((r) => [r.key, r.state, r.meta])).toEqual([
+      ["lineup", "stale", "pobrano 28.06, 19:12"],
+      ["stops", "stale", "pobrano 28.06, 19:12"],
+      ["departures", "failed", "nie zapisano"],
+      ["weather", "stale", "pobrano 28.06, 19:12"],
+    ]);
+  });
+
+  it("E02c: no body", () => {
     expect(buildPrepareView(e02c(), true, NOW).body).toBeNull();
-    expect(buildPrepareView(e10d(), true, NOW).body).toBeNull();
   });
 
   it("offline: only the S02 notice", () => {
@@ -343,13 +475,14 @@ describe("announcements", () => {
     expect(prepareAnnouncement(null, snap("downloading", 0, "lineup"))).toBeNull();
   });
 
-  it("start of the download, not when the modal opens mid-download", () => {
+  it("start of the download, also after a stop; not when the modal opens mid-download", () => {
     expect(prepareAnnouncement(snap("start"), snap("downloading", 0, "lineup"))).toBe("Pobieranie rozpoczęte.");
     expect(prepareAnnouncement(snap("failed"), snap("downloading", 0, "lineup"))).toBe("Pobieranie rozpoczęte.");
+    expect(prepareAnnouncement(snap("stopped"), snap("downloading", 0, "lineup"))).toBe("Pobieranie rozpoczęte.");
     expect(prepareAnnouncement(snap("loading"), snap("downloading", 2, "departures"))).toBeNull();
   });
 
-  it("each row done, with the gender of its name", () => {
+  it("each row done, with the gender of its name – no percents", () => {
     expect(prepareAnnouncement(snap("downloading", 0, "lineup"), snap("downloading", 1, "stops"))).toBe(
       "Line-up pobrany. 1 z 4 gotowe.",
     );
@@ -366,6 +499,13 @@ describe("announcements", () => {
     expect(prepareAnnouncement(snap("downloading", 3, "weather"), snap("downloading", 4, null, true))).toBe(
       "Pogoda pobrana. 4 z 4 gotowe. Zapisywanie danych.",
     );
+  });
+
+  it("stop: „Pobieranie przerwane. Nic nie zostało zapisane.”, only after downloading", () => {
+    expect(prepareAnnouncement(snap("downloading", 2, "departures"), snap("stopped"))).toBe(
+      "Pobieranie przerwane. Nic nie zostało zapisane.",
+    );
+    expect(prepareAnnouncement(snap("loading"), snap("stopped"))).toBeNull();
   });
 
   it("all done, only after downloading", () => {
@@ -387,7 +527,7 @@ describe("announcements", () => {
       saving: false,
       currentKind: "departures",
     });
-    expect(announcementSnapshot(downloading("weather", true), "downloading")).toMatchObject({
+    expect(announcementSnapshot(downloading("weather"), "downloading")).toMatchObject({
       doneCount: 4,
       saving: true,
       currentKind: null,

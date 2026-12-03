@@ -27,6 +27,9 @@ const runAction = (kind: PrepareActionKind): void => {
     case "start":
       void store.start();
       return;
+    case "stop":
+      store.stop();
+      return;
     case "retry":
       void store.retry();
       return;
@@ -55,18 +58,45 @@ export function usePrepareScreen(): PrepareScreen {
   const downloadedAt = useDataPackStore((state) => state.downloadedAt);
   const stale = useDataPackStore((state) => state.stale);
   const saving = useDataPackStore((state) => state.saving);
+  const completedSteps = useDataPackStore((state) => state.completedSteps);
+  const totalSteps = useDataPackStore((state) => state.totalSteps);
   const lastError = useDataPackStore((state) => state.lastError);
+  const lastStop = useDataPackStore((state) => state.lastStop);
   const autoStartArmed = useDataPackStore((state) => state.autoStartArmed);
   const online = useConnectionStore((state) => state.online);
 
-  // On every open: a merging reload for the same event keeps E10d.
+  // On every open: a merging reload for the same event keeps E10d and „przerwane”.
   useEffect(() => {
     void dataPackStore.getState().load(eventId);
   }, [eventId]);
 
   const data: DataPackData = useMemo(
-    () => ({ eventId: storeEventId, phase, datasets, downloadedAt, stale, saving, lastError, autoStartArmed }),
-    [storeEventId, phase, datasets, downloadedAt, stale, saving, lastError, autoStartArmed],
+    () => ({
+      eventId: storeEventId,
+      phase,
+      datasets,
+      downloadedAt,
+      stale,
+      saving,
+      completedSteps,
+      totalSteps,
+      lastError,
+      lastStop,
+      autoStartArmed,
+    }),
+    [
+      storeEventId,
+      phase,
+      datasets,
+      downloadedAt,
+      stale,
+      saving,
+      completedSteps,
+      totalSteps,
+      lastError,
+      lastStop,
+      autoStartArmed,
+    ],
   );
   // „dziś 14:02” needs the clock only when the data changes – no ticking.
   const view = useMemo(() => buildPrepareView(data, online, new Date()), [data, online]);

@@ -22,8 +22,8 @@ export interface DatasetRowColors {
 }
 
 /**
- * C13 colours per state. No progress bar: the package download reports steps,
- * not bytes (TODO(review)).
+ * C13 colours per state. No bar per row: the package download reports steps,
+ * so S02 shows one bar for the whole package over the list.
  */
 export function datasetRowColors(theme: Theme, state: DatasetRowState): DatasetRowColors {
   const c = theme.colors;

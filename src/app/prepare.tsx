@@ -16,11 +16,17 @@ import {
   type PrepareBanner,
   type ProgressSummaryData,
   type ReadyCardData,
+  type SummaryBarTone,
 } from "@/hooks/prepareRows";
 import { useConnectionBar } from "@/hooks/useConnectionBar";
 import { type PrepareScreen as PrepareScreenData, usePrepareScreen } from "@/hooks/usePrepareScreen";
 // TEMP until #32: dev panel switches.
-import { failNextDownload, resetMockDataPack, setMockStepDelay } from "@/mocks/mockDataPack";
+import {
+  failNextDownload,
+  resetMockDataPack,
+  saveNextDespiteAbort,
+  setMockStepDelay,
+} from "@/mocks/mockDataPack";
 import { setMockOnline } from "@/mocks/mockStoreDeps";
 import { dataPackStore, useConnectionStore } from "@/store";
 import { strings } from "@/strings";
@@ -28,6 +34,8 @@ import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle } from "@/theme/theme";
 
 const t = strings.prepare;
+/** Package bar under the summary line (as the C13 row bar was). */
+const SUMMARY_BAR_HEIGHT = 4;
 
 /** E02c: „Gotowe do pracy offline” on a pass with a success band. One TalkBack stop. */
 function ReadyCard({ card }: { card: ReadyCardData }) {
@@ -104,20 +112,55 @@ function OfflineBlock({ notice }: { notice: OfflineNotice }) {
   );
 }
 
-/** ProgressSummary: eyebrow over the list, one TalkBack stop (TODO(review): no sizes). */
+/**
+ * ProgressSummary: one line over the list („2 z 4 gotowe … 33%”) and the bar of
+ * the whole package under it (no animation: a plain width). One TalkBack stop.
+ */
 function ProgressSummary({ summary }: { summary: ProgressSummaryData }) {
   const { theme, level } = useTheme();
   const c = theme.colors;
+  const text = [textStyle("sectionLabel", level), { color: c.textSecondary }];
+  const barColor: Record<SummaryBarTone, string> = { ink: c.textPrimary, error: c.error, secondary: c.textSecondary };
   return (
     <View
       accessible
       accessibilityLabel={summary.accessibilityLabel}
       style={[styles.summary, { borderBottomColor: c.divider, borderBottomWidth: theme.borderWidth.hairline }]}
     >
-      <Text allowFontScaling={false} style={[textStyle("sectionLabel", level), { color: c.textSecondary }]}>
-        {summary.label}
-      </Text>
+      <View style={styles.summaryLine}>
+        <Text allowFontScaling={false} style={[text, styles.shrink]}>
+          {summary.label}
+        </Text>
+        {summary.percent ? (
+          <Text allowFontScaling={false} style={text}>
+            {summary.percent}
+          </Text>
+        ) : null}
+      </View>
+      {summary.bar ? (
+        <View style={[styles.track, { backgroundColor: c.surfaceRaised }]}>
+          <View
+            style={[
+              styles.fill,
+              {
+                backgroundColor: barColor[summary.bar.tone],
+                width: `${Math.round(Math.min(1, Math.max(0, summary.bar.progress)) * 100)}%`,
+              },
+            ]}
+          />
+        </View>
+      ) : null}
     </View>
+  );
+}
+
+/** After „Przerwij pobieranie”: a plain notice, not the E10d error banner. */
+function StoppedNotice({ text }: { text: string }) {
+  const { theme, level } = useTheme();
+  return (
+    <Text allowFontScaling={false} style={[textStyle("bodyM", level), { color: theme.colors.textPrimary }]}>
+      {text}
+    </Text>
   );
 }
 
@@ -183,7 +226,10 @@ function DevButton({ label, accessibilityLabel, onPress }: { label: string; acce
   );
 }
 
-/** Mock switches: drop at departures (E10d), step speed, network, reset to E02a. Plain Pressables, not Button. */
+/**
+ * Mock switches: drop at departures (E10d), save despite „Przerwij” (race), step
+ * speed, network, reset to E02a. Plain Pressables, not Button.
+ */
 function DevPanel({ reload }: { reload: () => void }) {
   const { theme, level } = useTheme();
   const d = strings.dev;
@@ -212,6 +258,11 @@ function DevPanel({ reload }: { reload: () => void }) {
           label={d.failAtDepartures}
           accessibilityLabel={d.a11y.failAtDepartures}
           onPress={() => failNextDownload("departures")}
+        />
+        <DevButton
+          label={d.saveDespiteAbort}
+          accessibilityLabel={d.a11y.saveDespiteAbort}
+          onPress={saveNextDespiteAbort}
         />
         {/* The button sets the other speed: label = what a tap does. */}
         <DevButton label={fast ? d.slow : d.fast} accessibilityLabel={d.a11y.speed(!fast)} onPress={toggleSpeed} />
@@ -242,7 +293,7 @@ function stateFor(screen: PrepareScreenData): ScreenStateKind {
 
 /**
  * S02 · Przygotuj się (modal). Everything scrolls, so 200 % text fits.
- * TalkBack order = S02: close, title, body, card / banner, summary, 4 rows, button (none while downloading).
+ * TalkBack order = S02: close, title, body, card / banner / stopped notice, summary, 4 rows, button.
  */
 export default function PrepareScreen() {
   const { theme, level } = useTheme();
@@ -305,6 +356,11 @@ export default function PrepareScreen() {
                 <ErrorBanner banner={screen.banner} />
               </View>
             ) : null}
+            {screen.stoppedNotice ? (
+              <View style={styles.section}>
+                <StoppedNotice text={screen.stoppedNotice} />
+              </View>
+            ) : null}
             <View style={styles.section}>
               <ProgressSummary summary={screen.summary} />
               {/* 4 rows – a plain map, no nested FlatList inside the ScrollView. */}
@@ -316,7 +372,8 @@ export default function PrepareScreen() {
         )}
 
         <View style={styles.spacer} />
-        {screen.action ? <Action action={screen.action} onPress={screen.onAction} /> : null}        {__DEV__ ? <DevPanel reload={screen.reload} /> : null}
+        {screen.action ? <Action action={screen.action} onPress={screen.onAction} /> : null}
+        {__DEV__ ? <DevPanel reload={screen.reload} /> : null}
       </ScrollView>
       {connectionBar}
     </SafeAreaView>
@@ -331,7 +388,10 @@ const styles = StyleSheet.create({
   section: { marginTop: spacing.section },
   spacer: { flexGrow: 1, minHeight: spacing.section },
   action: { gap: spacing.s2 },
-  summary: { paddingBottom: spacing.s2 },
+  summary: { paddingBottom: spacing.s2, gap: spacing.s2 },
+  summaryLine: { flexDirection: "row", justifyContent: "space-between", gap: spacing.s2 },
+  track: { height: SUMMARY_BAR_HEIGHT, overflow: "hidden" },
+  fill: { height: SUMMARY_BAR_HEIGHT },
   cardBody: {
     paddingLeft: PASS_CONTENT_LEFT,
     paddingRight: spacing.s4,

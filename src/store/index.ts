@@ -108,12 +108,20 @@ export type { AuthError, SessionUser } from "./authStore";
 export { selectIsCheckedIn, selectIsCheckInPending } from "./checkInStore";
 export type { CheckInError } from "./checkInStore";
 export { toConnectionBarState } from "./connectionStore";
-export { PACKAGE_ROWS, selectDataset, selectDoneCount, selectSyncProgress } from "./dataPackStore";
+export {
+  PACKAGE_ROWS,
+  selectDataset,
+  selectDoneCount,
+  selectPackagePercent,
+  selectSyncProgress,
+} from "./dataPackStore";
 export type {
   DataPackError,
   DataPackPhase,
   DatasetEntry,
   DatasetKind,
+  DownloadFailure,
+  StepsReached,
   PackageInfo,
   PackageProgress,
   PackageStep,

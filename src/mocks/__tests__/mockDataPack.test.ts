@@ -6,6 +6,7 @@ import {
   mockDataPackDeps,
   mockDataPackEventId,
   resetMockDataPack,
+  saveNextDespiteAbort,
   setMockStepDelay,
 } from "../mockDataPack";
 
@@ -66,6 +67,53 @@ describe("mockDataPack", () => {
     const next = mockDataPackDeps.downloadPackage(mockDataPackEventId, () => undefined);
     await jest.advanceTimersByTimeAsync(100);
     await expect(next).resolves.toBeUndefined();
+  });
+
+  it("an abort throws AbortError (an Error, not DOMException) and saves nothing", async () => {
+    setMockStepDelay(10);
+    const controller = new AbortController();
+    const onProgress = jest.fn<void, [PackageProgress]>();
+    const download = mockDataPackDeps.downloadPackage(mockDataPackEventId, onProgress, controller.signal);
+    const rejected = expect(download).rejects.toMatchObject({ name: "AbortError" });
+    await jest.advanceTimersByTimeAsync(10);
+    controller.abort();
+    await jest.advanceTimersByTimeAsync(10);
+    await rejected;
+
+    await expect(download.catch((error: unknown) => error instanceof Error)).resolves.toBe(true);
+    expect(onProgress.mock.calls.map(([p]) => p.step)).toEqual(["event"]);
+    expect(await loadInfo()).toEqual({ downloadedAt: "2027-06-28T19:12:00+02:00", stale: true });
+  });
+
+  it("an abort during the last step (before the write) saves nothing", async () => {
+    setMockStepDelay(10);
+    const controller = new AbortController();
+    const onProgress = jest.fn<void, [PackageProgress]>();
+    const download = mockDataPackDeps.downloadPackage(mockDataPackEventId, onProgress, controller.signal);
+    const rejected = expect(download).rejects.toMatchObject({ name: "AbortError" });
+    await jest.advanceTimersByTimeAsync(50);
+    expect(onProgress).toHaveBeenLastCalledWith({ step: "weather", completed: 5, total: 6 });
+    controller.abort();
+    await jest.advanceTimersByTimeAsync(10);
+    await rejected;
+
+    expect((await loadInfo()).stale).toBe(true);
+  });
+
+  it("saveNextDespiteAbort: the next download saves although aborted (race), once", async () => {
+    setMockStepDelay(10);
+    saveNextDespiteAbort();
+    const controller = new AbortController();
+    const download = mockDataPackDeps.downloadPackage(mockDataPackEventId, () => undefined, controller.signal);
+    controller.abort();
+    await jest.advanceTimersByTimeAsync(60);
+    await expect(download).resolves.toBeUndefined();
+    expect((await loadInfo()).stale).toBe(false);
+
+    const again = mockDataPackDeps.downloadPackage(mockDataPackEventId, () => undefined, controller.signal);
+    const rejected = expect(again).rejects.toMatchObject({ name: "AbortError" });
+    await jest.advanceTimersByTimeAsync(10);
+    await rejected;
   });
 
   it("knows no other event", async () => {

@@ -580,7 +580,7 @@ export const strings = {
   prepare: {
     title: "Przygotuj się",
     body: {
-      // TODO(review): „mapę terenu” left out – there is no map row for now.
+      // No „mapę terenu”: the map and the site plan ship in the app (PR #45 review).
       start:
         "Pobierz dane, póki masz sieć: line-up (listę koncertów), przystanki, odjazdy i pogodę. Na terenie stoczni zasięg potrafi zniknąć na długo.",
       downloading: "Pobieranie trwa też po zamknięciu okna. Nie wyłączaj Wi-Fi.",
@@ -612,14 +612,14 @@ export const strings = {
     },
     meta: {
       notDownloaded: "nie pobrano",
-      downloading: "pobieranie…",
       /** Row fetched, the package is not saved yet. */
       downloaded: "pobrano",
       downloadedAt: (when: string) => `pobrano ${when}`,
       today: (time: string) => `dziś ${time}`,
       dateTime: (date: string, time: string) => `${date}, ${time}`,
       day: (day: number, month: string) => `${day}.${month}`,
-      failed: "błąd",
+      /** E10d: the row the download broke at (C13 „Błąd”). */
+      notSaved: "nie zapisano",
     },
     /** Right column of DatasetRow (C13). Uppercase comes from the text style. */
     row: {
@@ -638,35 +638,52 @@ export const strings = {
       count: (n: number) => `${n} ${plural(n, "zbiór", "zbiory", "zbiorów")}`,
       ready: (band: string, title: string, meta: string) => (meta === "" ? `${title}. ${band}.` : `${title}. ${band}. ${meta}.`),
       banner: (title: string, body: string) => `${title}. ${body}`,
+      /** ProgressSummary, one TalkBack stop. */
+      summaryDownloading: (done: number, total: number, percent: number) =>
+        `Pobrano ${done} z ${total} zbiorów, ${percent} procent`,
+      summarySaving: (percent: number) => `Zapisywanie danych, ${percent} procent`,
+      summaryStoppedAt: (percent: number) => `Przerwano przy ${percent} procent`,
     },
-    /** Line over the list (TODO(review): no sizes in the package contract). */
+    /** Line over the list; the percent = steps done / all steps of the package download. */
     summary: {
       count: (n: number) => `Zbiory · ${n}`,
       done: (done: number, total: number) => `${done} z ${total} gotowe`,
       saving: "Zapisywanie…",
-      nothingSaved: "Nic nie zapisano",
+      stoppedAt: (percent: number) => `Przerwano przy ${percent}%`,
+      percent: (n: number) => `${n}%`,
     },
     action: {
       start: "Pobierz dane wydarzenia",
       startCaption: "Najlepiej przez Wi-Fi",
+      stop: "Przerwij pobieranie",
+      stopCaption: (hasPrevious: boolean) =>
+        hasPrevious
+          ? "Przerwanie niczego nie zapisze · działają dane z poprzedniego pobrania"
+          : "Przerwanie niczego nie zapisze",
+      /** After „Przerwij”: the same button as start, from the beginning. */
+      restartCaption: "Zacznie od początku · najlepiej przez Wi-Fi",
       retry: "Ponów",
-      // TODO(review): the retry captions.
       retryCaption: (hasPrevious: boolean) =>
         hasPrevious ? "Zacznie od początku · działają dane z poprzedniego pobrania" : "Zacznie od początku",
       toPlan: "Do planu",
       toPlanCaption: "Odśwież rano, jeśli line-up się zmieni",
     },
-    /** E10d (TODO(review): texts for the one-transaction download). */
+    /** Plain notice over the list after „Przerwij pobieranie” – not an error. */
+    stopped: (hasPrevious: boolean) =>
+      hasPrevious
+        ? "Pobieranie przerwane. Nic nie zostało zapisane. Działają dane z poprzedniego pobrania."
+        : "Pobieranie przerwane. Nic nie zostało zapisane.",
+    /** E10d: one transaction, so nothing of the download is on the phone. */
     banner: {
       title: "Pobieranie przerwane",
-      network: (where: string, hasPrevious: boolean) =>
-        `Połączenie zerwało się przy ${where}. ${
+      network: (where: string, percent: number, hasPrevious: boolean) =>
+        `Połączenie zerwało się przy ${where} (${percent}%). ${
           hasPrevious
             ? "Nic nie zostało zapisane – działają dane z poprzedniego pobrania."
             : "Nic nie zostało zapisane. Spróbuj ponownie, gdy będzie zasięg."
         }`,
-      unknown: (where: string, hasPrevious: boolean) =>
-        `Coś poszło nie tak przy ${where}. ${
+      unknown: (where: string, percent: number, hasPrevious: boolean) =>
+        `Coś poszło nie tak przy ${where} (${percent}%). ${
           hasPrevious
             ? "Nic nie zostało zapisane – działają dane z poprzedniego pobrania."
             : "Nic nie zostało zapisane. Spróbuj ponownie."
@@ -716,6 +733,7 @@ export const strings = {
       datasetDone: (name: string, gender: "m" | "f" | "pl", done: number, total: number) =>
         `${name} ${gender === "m" ? "pobrany" : gender === "f" ? "pobrana" : "pobrane"}. ${done} z ${total} gotowe.`,
       saving: "Zapisywanie danych.",
+      stopped: "Pobieranie przerwane. Nic nie zostało zapisane.",
       complete: "Wszystkie zbiory pobrane. Gotowe do pracy offline.",
     },
   },
@@ -729,8 +747,10 @@ export const strings = {
     goOffline: "Offline",
     goOnline: "Online",
     resetMock: "Reset mocka",
+    saveDespiteAbort: "Zapisz mimo przerwania",
     a11y: {
       failAtDepartures: "Dev: zerwij połączenie przy pobieraniu odjazdów",
+      saveDespiteAbort: "Dev: następne pobieranie zapisze paczkę mimo przerwania",
       speed: (fast: boolean) => (fast ? "Dev: szybkie pobieranie, krok co 0,2 sekundy" : "Dev: wolne pobieranie, krok co 2 sekundy"),
       network: (online: boolean) => (online ? "Dev: przełącz na offline" : "Dev: przełącz na online"),
       resetMock: "Dev: przywróć mock do stanu startowego",
