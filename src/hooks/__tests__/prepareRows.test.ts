@@ -1,20 +1,20 @@
-import type { DataPackData, DataPackPhase, DatasetEntry, DatasetInfo, DatasetKind } from "@/store/dataPackStore";
+import {
+  type DataPackData,
+  type DatasetEntry,
+  type DatasetKind,
+  PACKAGE_ROWS,
+  rowsDuring,
+} from "@/store/dataPackStore";
+import { strings } from "@/strings";
 import type { DatasetRowState } from "@/types/components";
 
 import {
-  advanceAnnouncement,
   type AnnouncementSnapshot,
+  type PrepareVariant,
   announcementSnapshot,
   buildPrepareView,
-  prepareAnnouncement,
-  progressStep,
-  etaSeconds,
-  formatEta,
-  formatMb,
-  formatProgressMb,
-  mbValue,
-  percentOf,
   prepareAction,
+  prepareAnnouncement,
   prepareBanner,
   prepareVariant,
   progressSummary,
@@ -24,102 +24,44 @@ import {
   whenLabel,
 } from "../prepareRows";
 
-const MB = 1_000_000;
 const NOW = new Date("2027-07-02T14:10:00+02:00");
-const NOW_MS = NOW.getTime();
 const TODAY_1402 = "2027-07-02T14:02:00+02:00";
 const OLD = "2027-06-28T19:12:00+02:00";
+const SEP = strings.common.separator;
 
-const SIZES: Record<DatasetKind, number> = {
-  lineup: 0.3 * MB,
-  map: 18 * MB,
-  stops: 0.2 * MB,
-  departures: 1.1 * MB,
-  weather: 0.1 * MB,
-};
-const KINDS: readonly DatasetKind[] = ["lineup", "map", "stops", "departures", "weather"];
-
-const entry = (
-  kind: DatasetKind,
-  state: DatasetRowState,
-  overrides: Partial<Omit<DatasetEntry, "info">> & { info?: Partial<DatasetInfo> } = {},
-): DatasetEntry => {
-  const { info, ...rest } = overrides;
-  return {
-    info: {
-      kind,
-      sizeBytes: SIZES[kind],
-      downloadedAt: state === "done" ? TODAY_1402 : null,
-      validTo: kind === "departures" || kind === "weather" ? "2027-07-04T23:59:59+02:00" : null,
-      stale: state === "stale",
-      ...info,
-    },
-    state,
-    bytesDone: state === "done" ? SIZES[kind] : 0,
-    startedAtMs: null,
-    startedAtBytes: null,
-    ...rest,
-  };
-};
+const KINDS: readonly DatasetKind[] = PACKAGE_ROWS.map((row) => row.kind);
+const all = (state: DatasetRowState): readonly DatasetEntry[] => KINDS.map((kind) => ({ kind, state }));
+const entry = (kind: DatasetKind, state: DatasetRowState): DatasetEntry => ({ kind, state });
 
 const data = (
   datasets: readonly DatasetEntry[],
-  phase: DataPackPhase = "idle",
-  lastError: DataPackData["lastError"] = null,
-  autoStartArmed = false,
-): DataPackData => ({ eventId: "e", phase, datasets, lastError, autoStartArmed });
-
-/** E02a: line-up stale from 28.06, the rest not downloaded. */
-const e02a = () =>
-  data([
-    entry("lineup", "stale", { info: { downloadedAt: OLD } }),
-    ...KINDS.slice(1).map((kind) => entry(kind, "missing")),
-  ]);
-
-/** E10d: map failed at 11,5 MB, departures missing, the rest done. */
-const e10d = (kind: "network" | "unknown" = "network") =>
-  data(
-    [
-      entry("lineup", "done"),
-      entry("map", "failed", { bytesDone: 11.5 * MB }),
-      entry("stops", "done"),
-      entry("departures", "missing"),
-      entry("weather", "done"),
-    ],
-    "failed",
-    { kind, failedKind: "map" },
-  );
-
-const allDone = () =>
-  data(
-    KINDS.map((kind) =>
-      entry(kind, "done", { info: { downloadedAt: kind === "departures" ? "2027-07-02T14:05:00+02:00" : TODAY_1402 } }),
-    ),
-    "done",
-  );
-
-describe("formatMb", () => {
-  it("uses a decimal comma, one decimal, no „,0” for whole sizes", () => {
-    expect(formatMb(0)).toBe("0 MB");
-    expect(formatMb(18 * MB)).toBe("18 MB");
-    expect(formatMb(1 * MB)).toBe("1 MB");
-    expect(formatMb(0.3 * MB)).toBe("0,3 MB");
-    expect(formatMb(19.7 * MB)).toBe("19,7 MB");
-    expect(formatProgressMb(11.5 * MB, 18 * MB)).toBe("11,5 / 18 MB");
-  });
-
-  it("keeps „,0” for a size that only rounds to a whole number (E02b „8,0 / 19,7 MB”)", () => {
-    expect(mbValue(8_040_000)).toBe("8,0");
-    expect(formatProgressMb(8_040_000, 19.7 * MB)).toBe("8,0 / 19,7 MB");
-  });
-
-  it("never throws on odd input", () => {
-    expect(formatMb(-5)).toBe("0 MB");
-    expect(formatMb(Number.NaN)).toBe("0 MB");
-    // Float noise of a sum still reads as whole.
-    expect(formatMb(0.1 * MB + 0.2 * MB + 0.7 * MB)).toBe("1 MB");
-  });
+  overrides: Partial<Omit<DataPackData, "datasets">> = {},
+): DataPackData => ({
+  eventId: "e",
+  phase: "idle",
+  datasets,
+  downloadedAt: null,
+  stale: false,
+  saving: false,
+  lastError: null,
+  autoStartArmed: false,
+  ...overrides,
 });
+
+/** E02a: package from 28.06, 19:12, stale. */
+const e02a = () => data(all("stale"), { downloadedAt: OLD, stale: true });
+/** E02c: package saved today 14:02. */
+const e02c = () => data(all("done"), { phase: "done", downloadedAt: TODAY_1402 });
+/** E10d: dropped at departures, rows back to E02a. */
+const e10d = (kind: "network" | "unknown" = "network", downloadedAt: string | null = OLD) =>
+  data(downloadedAt === null ? all("missing") : all("stale"), {
+    phase: "failed",
+    downloadedAt,
+    stale: downloadedAt !== null,
+    lastError: { kind, failedRow: "departures" },
+  });
+const downloading = (lastStep: Parameters<typeof rowsDuring>[0], saving = false) =>
+  data(rowsDuring(lastStep), { phase: "downloading", downloadedAt: OLD, stale: true, saving });
 
 describe("dates", () => {
   it("formats today and other days in Europe/Warsaw", () => {
@@ -130,128 +72,69 @@ describe("dates", () => {
   });
 });
 
-describe("time estimate", () => {
-  const downloading = (overrides: Partial<DatasetEntry>) =>
-    entry("map", "downloading", { bytesDone: 11.5 * MB, ...overrides });
-
-  it("is null without a start", () => {
-    expect(etaSeconds(downloading({ startedAtMs: null, startedAtBytes: 0 }), NOW_MS)).toBeNull();
-    expect(etaSeconds(downloading({ startedAtMs: NOW_MS - 10_000, startedAtBytes: null }), NOW_MS)).toBeNull();
-  });
-
-  it("waits for 2 s of data", () => {
-    expect(etaSeconds(downloading({ startedAtMs: NOW_MS - 1_999, startedAtBytes: 0 }), NOW_MS)).toBeNull();
-    expect(etaSeconds(downloading({ startedAtMs: NOW_MS - 2_000, startedAtBytes: 0 }), NOW_MS)).not.toBeNull();
-  });
-
-  it("is null when nothing arrived yet", () => {
-    expect(etaSeconds(downloading({ startedAtMs: NOW_MS - 5_000, startedAtBytes: 11.5 * MB }), NOW_MS)).toBeNull();
-  });
-
-  it("measures only the current attempt when resumed", () => {
-    // 1,5 MB in 5 s = 0,3 MB/s; 6,5 MB left → 22 s.
-    const resumed = downloading({ startedAtMs: NOW_MS - 5_000, startedAtBytes: 10 * MB });
-    expect(etaSeconds(resumed, NOW_MS)).toBe(22);
-    // From scratch: 11,5 MB in 5 s → 2,83 s left.
-    expect(etaSeconds(downloading({ startedAtMs: NOW_MS - 5_000, startedAtBytes: 0 }), NOW_MS)).toBe(3);
-  });
-
-  it("is at least 1 s", () => {
-    const almost = entry("map", "downloading", { bytesDone: 18 * MB, startedAtMs: NOW_MS - 5_000, startedAtBytes: 0 });
-    expect(etaSeconds(almost, NOW_MS)).toBe(1);
-  });
-
-  it("switches to minutes from 60 s", () => {
-    expect(formatEta(20)).toEqual({ label: "ok. 20 s", spoken: "około 20 sekund" });
-    expect(formatEta(59)).toEqual({ label: "ok. 59 s", spoken: "około 59 sekund" });
-    expect(formatEta(60)).toEqual({ label: "ok. 1 min", spoken: "około 1 minuta" });
-    expect(formatEta(150).label).toBe("ok. 3 min");
-  });
-});
-
 describe("toDatasetRow", () => {
-  it("missing: size, extra, „nie pobrano” (E02a)", () => {
-    expect(toDatasetRow(entry("map", "missing"), "start", NOW)).toMatchObject({
-      key: "map",
-      name: "Mapa terenu",
-      icon: "map",
-      state: "missing",
-      meta: "18 MB · nie pobrano",
-      accessibilityLabel: "Mapa terenu, 18 MB, nie pobrano",
+  const row = (kind: DatasetKind, state: DatasetRowState, variant: PrepareVariant = "start", at: string | null = OLD) =>
+    toDatasetRow(entry(kind, state), variant, at, NOW);
+
+  it("missing: „nie pobrano”, with the timetable / forecast extra", () => {
+    expect(row("lineup", "missing", "start", null)).toMatchObject({
+      key: "lineup",
+      name: "Line-up",
+      icon: "plan",
+      meta: "nie pobrano",
+      accessibilityLabel: "Line-up, nie pobrano",
     });
-    expect(toDatasetRow(entry("departures", "missing"), "start", NOW).meta).toBe(
-      "1,1 MB · rozkład 2–4.07 · nie pobrano",
-    );
-    expect(toDatasetRow(entry("weather", "missing"), "start", NOW).meta).toBe("0,1 MB · prognoza 3 dni · nie pobrano");
+    expect(row("departures", "missing", "start", null).meta).toBe(`rozkład 2–4.07${SEP}nie pobrano`);
+    expect(row("weather", "missing", "start", null).meta).toBe(`prognoza 3 dni${SEP}nie pobrano`);
   });
 
   it("stale: „pobrano 28.06, 19:12” (E02a)", () => {
-    const row = toDatasetRow(entry("lineup", "stale", { info: { downloadedAt: OLD } }), "start", NOW);
-    expect(row).toMatchObject({ icon: "plan", meta: "0,3 MB · pobrano 28.06, 19:12" });
-    expect(row.accessibilityLabel).toBe("Line-up, 0,3 MB, stare dane, pobrano 28.06, 19:12");
+    expect(row("stops", "stale")).toMatchObject({
+      meta: "pobrano 28.06, 19:12",
+      accessibilityLabel: "Przystanki, stare dane, pobrano 28.06, 19:12",
+    });
   });
 
-  it("waiting: size and extra (E02b)", () => {
-    const row = toDatasetRow(entry("departures", "waiting"), "downloading", NOW);
-    expect(row).toMatchObject({ icon: "return", meta: "1,1 MB · rozkład 2–4.07" });
-    expect(row.accessibilityLabel).toBe("Odjazdy, 1,1 MB, rozkład 2–4.07, czeka");
+  it("waiting: only the extra, if any", () => {
+    expect(row("stops", "waiting", "downloading").meta).toBe("");
+    expect(row("departures", "waiting", "downloading")).toMatchObject({
+      meta: "rozkład 2–4.07",
+      accessibilityLabel: "Odjazdy, rozkład 2–4.07, czeka",
+    });
   });
 
-  it("downloading: progress, percent and the estimate as a lowercase tail (E02b)", () => {
-    const row = toDatasetRow(
-      entry("map", "downloading", { bytesDone: 11.5 * MB, startedAtMs: NOW_MS - 5_000, startedAtBytes: 10 * MB }),
-      "downloading",
-      NOW,
-    );
-    expect(row).toMatchObject({ meta: "11,5 / 18 MB", metaTail: "ok. 22 s", percent: "64%" });
-    expect(row.progress).toBeCloseTo(11.5 / 18);
-    expect(row.accessibilityLabel).toBe("Mapa terenu, 18 MB, pobrano 64 procent, około 22 sekundy");
+  it("downloading: „pobieranie…”", () => {
+    expect(row("departures", "downloading", "downloading")).toMatchObject({
+      meta: "pobieranie…",
+      accessibilityLabel: "Odjazdy, pobieranie",
+    });
   });
 
-  it("downloading without an estimate has no tail", () => {
-    const row = toDatasetRow(entry("map", "downloading", { bytesDone: 0 }), "downloading", NOW);
-    expect(row.metaTail).toBeUndefined();
-    expect(row).toMatchObject({ meta: "0 / 18 MB", percent: "0%", progress: 0 });
+  it("done: „pobrano” before the save, „dziś 14:02” in done / failed, „pobrano dziś 14:02” elsewhere", () => {
+    expect(toDatasetRow(entry("lineup", "done"), "downloading", OLD, NOW).meta).toBe("pobrano");
+    expect(toDatasetRow(entry("lineup", "done"), "done", TODAY_1402, NOW)).toMatchObject({
+      meta: "dziś 14:02",
+      accessibilityLabel: "Line-up, pobrano dziś 14:02",
+    });
+    expect(toDatasetRow(entry("lineup", "done"), "failed", TODAY_1402, NOW).meta).toBe("dziś 14:02");
+    expect(toDatasetRow(entry("lineup", "done"), "offline", TODAY_1402, NOW).meta).toBe("pobrano dziś 14:02");
+    expect(toDatasetRow(entry("lineup", "done"), "done", null, NOW).meta).toBe("pobrano");
   });
 
-  it("done: „pobrano dziś” while downloading, „dziś” in done / failed (E02b vs E02c, E10d)", () => {
-    const done = entry("lineup", "done");
-    expect(toDatasetRow(done, "downloading", NOW).meta).toBe("0,3 MB · pobrano dziś 14:02");
-    expect(toDatasetRow(done, "done", NOW).meta).toBe("0,3 MB · dziś 14:02");
-    expect(toDatasetRow(done, "failed", NOW).meta).toBe("0,3 MB · dziś 14:02");
-    expect(toDatasetRow(done, "done", NOW).accessibilityLabel).toBe("Line-up, 0,3 MB, pobrano dziś 14:02");
-  });
-
-  it("failed: „przerwano przy 11,5 / 18 MB” with the bar (E10d)", () => {
-    const row = toDatasetRow(entry("map", "failed", { bytesDone: 11.5 * MB }), "failed", NOW);
-    expect(row).toMatchObject({ meta: "przerwano przy 11,5 / 18 MB", state: "failed" });
-    expect(row.progress).toBeCloseTo(11.5 / 18);
-    expect(row.percent).toBeUndefined();
-    expect(row.accessibilityLabel).toBe("Mapa terenu, błąd, przerwano przy 64 procent");
-  });
-
-  it("missing / stale after „Przerwij” keep the state and say where it stopped", () => {
-    const missing = toDatasetRow(entry("map", "missing", { bytesDone: 11.5 * MB }), "stopped", NOW);
-    expect(missing).toMatchObject({ state: "missing", meta: "przerwano przy 11,5 / 18 MB" });
-    expect(missing.progress).toBeUndefined();
-    const stale = toDatasetRow(entry("lineup", "stale", { bytesDone: 0.1 * MB }), "stopped", NOW);
-    expect(stale).toMatchObject({ state: "stale", meta: "przerwano przy 0,1 / 0,3 MB" });
+  it("failed (C13 state, not set by the store): „błąd”", () => {
+    expect(row("stops", "failed").meta).toBe("błąd");
   });
 
   it("uses the E02 icons", () => {
-    expect(KINDS.map((kind) => toDatasetRow(entry(kind, "missing"), "start", NOW).icon)).toEqual([
-      "plan",
-      "map",
-      "pin",
-      "return",
-      "weather",
-    ]);
+    expect(KINDS.map((kind) => row(kind, "missing").icon)).toEqual(["plan", "pin", "return", "weather"]);
   });
 
-  it("percent stays below 100 until done", () => {
-    expect(percentOf(entry("map", "downloading", { bytesDone: 17.99 * MB }))).toBe(99);
-    expect(percentOf(entry("map", "done"))).toBe(100);
-    expect(percentOf(entry("map", "missing", { info: { sizeBytes: 0 } }))).toBe(0);
+  it("has no sizes, percents or estimates", () => {
+    const props = row("departures", "downloading", "downloading");
+    expect(props).not.toHaveProperty("progress");
+    expect(props).not.toHaveProperty("percent");
+    expect(props).not.toHaveProperty("metaTail");
+    expect(props.meta).not.toMatch(/MB|%/);
   });
 });
 
@@ -260,341 +143,127 @@ describe("prepareVariant", () => {
     expect(prepareVariant(data([]), true)).toBe("loading");
   });
 
-  it("done wins over everything", () => {
-    expect(prepareVariant({ ...allDone(), phase: "failed" }, false)).toBe("done");
+  it("downloading wins over everything, also while saving with every row done", () => {
+    expect(prepareVariant(downloading("weather", true), false)).toBe("downloading");
   });
 
-  it("failed wins over offline (E10d)", () => {
+  it("failed wins over done and offline (E10d)", () => {
     expect(prepareVariant(e10d(), false)).toBe("failed");
+    expect(prepareVariant({ ...e02c(), phase: "failed", lastError: { kind: "network", failedRow: null } }, true)).toBe(
+      "failed",
+    );
   });
 
   it("keeps failed while a reload keeps the download error", () => {
     expect(prepareVariant({ ...e10d(), phase: "loading" }, true)).toBe("failed");
   });
 
-  it("downloading wins over offline", () => {
-    expect(prepareVariant({ ...e02a(), phase: "downloading" }, false)).toBe("downloading");
+  it("done when every row is done", () => {
+    expect(prepareVariant(e02c(), false)).toBe("done");
   });
 
-  it("offline wins over stopped and start", () => {
-    expect(prepareVariant({ ...e02a(), phase: "stopped" }, false)).toBe("offline");
+  it("offline, otherwise start; unknown network is not offline", () => {
     expect(prepareVariant(e02a(), false)).toBe("offline");
-  });
-
-  it("unknown network (null) is not offline", () => {
     expect(prepareVariant(e02a(), null)).toBe("start");
-  });
-
-  it("stopped, otherwise start", () => {
-    expect(prepareVariant({ ...e02a(), phase: "stopped" }, true)).toBe("stopped");
     expect(prepareVariant(e02a(), true)).toBe("start");
-  });
-
-  describe("reload (phase loading) with rows", () => {
-    const afterStop = () =>
-      data([entry("lineup", "done"), entry("map", "missing", { bytesDone: 4 * MB }), entry("stops", "missing")], "loading");
-
-    it("stays stopped while a dataset has partial bytes (no „Pobierz” flash)", () => {
-      expect(prepareVariant(afterStop(), true)).toBe("stopped");
-      expect(prepareAction(afterStop(), prepareVariant(afterStop(), true))?.label).toBe("Wznów · 14,2 MB");
-    });
-
-    it("counts a partial stale dataset too", () => {
-      const d = data([entry("lineup", "stale", { bytesDone: 0.1 * MB }), entry("map", "missing")], "loading");
-      expect(prepareVariant(d, true)).toBe("stopped");
-    });
-
-    it("is start without partial bytes", () => {
-      expect(prepareVariant({ ...e02a(), phase: "loading" }, true)).toBe("start");
-    });
-
-    it("failed (download error kept by the reload) wins over partial bytes", () => {
-      expect(prepareVariant({ ...e10d(), phase: "loading" }, true)).toBe("failed");
-    });
-
-    it("offline still wins over the reloaded stopped state", () => {
-      expect(prepareVariant(afterStop(), false)).toBe("offline");
-    });
   });
 });
 
 describe("progressSummary", () => {
-  it("start / stopped / done: „Zbiory · 5” + „razem 19,7 MB”", () => {
-    expect(progressSummary(e02a(), "start")).toEqual({
-      left: "Zbiory · 5",
-      right: "razem 19,7 MB",
-      accessibilityLabel: "5 zbiorów, razem 19,7 MB",
-    });
-    expect(progressSummary(allDone(), "done").left).toBe("Zbiory · 5");
+  it("start / done: „Zbiory · 4” without sizes", () => {
+    expect(progressSummary(e02a(), "start")).toEqual({ label: "Zbiory · 4", accessibilityLabel: "4 zbiory" });
+    expect(progressSummary(e02c(), "done").label).toBe("Zbiory · 4");
   });
 
-  it("downloading: „2 z 5 gotowe” + bytes", () => {
-    const d = data(
-      [
-        entry("lineup", "done"),
-        entry("map", "downloading", { bytesDone: 7.54 * MB }),
-        entry("stops", "done"),
-        entry("departures", "waiting"),
-        entry("weather", "waiting"),
-      ],
-      "downloading",
-    );
-    expect(progressSummary(d, "downloading")).toEqual({
-      left: "2 z 5 gotowe",
-      right: "8,0 / 19,7 MB",
-      accessibilityLabel: "2 z 5 gotowe, 8,0 z 19,7 MB",
-    });
+  it("downloading: „2 z 4 gotowe”, then „Zapisywanie…”", () => {
+    expect(progressSummary(downloading("stops"), "downloading").label).toBe("2 z 4 gotowe");
+    expect(progressSummary(downloading("weather", true), "downloading").label).toBe("Zapisywanie…");
   });
 
-  it("failed: „3 z 5 gotowe” + „zostało 7,6 MB” (E10d)", () => {
-    expect(progressSummary(e10d(), "failed")).toMatchObject({ left: "3 z 5 gotowe", right: "zostało 7,6 MB" });
+  it("failed: „Nic nie zapisano”", () => {
+    expect(progressSummary(e10d(), "failed").label).toBe("Nic nie zapisano");
   });
 
   it("does not throw on an empty list", () => {
-    expect(progressSummary(data([]), "loading")).toMatchObject({ left: "Zbiory · 0", right: "razem 0 MB" });
+    expect(progressSummary(data([]), "loading").label).toBe("Zbiory · 0");
   });
 });
 
 describe("prepareAction", () => {
-  it("start: accent with download icon, size and Wi-Fi hint (E02a)", () => {
+  it("start: „Pobierz dane wydarzenia” + „Najlepiej przez Wi-Fi”", () => {
     expect(prepareAction(e02a(), "start")).toEqual({
       kind: "start",
       label: "Pobierz dane wydarzenia",
       variant: "primary",
       icon: "download",
-      caption: "19,7 MB · najlepiej przez Wi-Fi",
+      caption: "Najlepiej przez Wi-Fi",
     });
   });
 
-  it("downloading: secondary „Przerwij pobieranie” (E02b)", () => {
-    expect(prepareAction(e02a(), "downloading")).toEqual({
-      kind: "stop",
-      label: "Przerwij pobieranie",
-      variant: "secondary",
-      caption: "Pobrane zbiory zostaną w telefonie",
-    });
+  it("downloading and loading: no button", () => {
+    expect(prepareAction(downloading("event"), "downloading")).toBeNull();
+    expect(prepareAction(data([]), "loading")).toBeNull();
   });
 
-  it("failed: „Ponów · 7,6 MB”, resumes from the failed bytes (E10d)", () => {
+  it("failed: „Ponów” from the beginning, mentions the previous data only if there is any", () => {
     expect(prepareAction(e10d(), "failed")).toEqual({
       kind: "retry",
-      label: "Ponów · 7,6 MB",
+      label: "Ponów",
       variant: "primary",
       icon: "sync",
-      caption: "Wznowi od 11,5 MB · pobrane zbiory działają",
+      caption: "Zacznie od początku · działają dane z poprzedniego pobrania",
     });
-  });
-
-  it("stopped: „Wznów · …” from the interrupted dataset", () => {
-    const d = data([entry("lineup", "done"), entry("map", "missing", { bytesDone: 4 * MB })], "stopped");
-    expect(prepareAction(d, "stopped")).toMatchObject({
-      kind: "retry",
-      label: "Wznów · 14 MB",
-      caption: "Wznowi od 4 MB · pobrane zbiory działają",
-    });
-  });
-
-  it("stopped before any byte: no „wznowi od”", () => {
-    expect(prepareAction({ ...e02a(), phase: "stopped" }, "stopped")?.caption).toBe("Pobrane zbiory działają");
+    expect(prepareAction(e10d("network", null), "failed")?.caption).toBe("Zacznie od początku");
   });
 
   it("done: „Do planu” with the arrow (E02c)", () => {
-    expect(prepareAction(allDone(), "done")).toEqual({
-      kind: "toPlan",
-      label: "Do planu",
-      variant: "primary",
-      icon: "arrowRight",
-      caption: "Odśwież rano, jeśli line-up się zmieni",
-    });
+    expect(prepareAction(e02c(), "done")).toMatchObject({ kind: "toPlan", label: "Do planu", icon: "arrowRight" });
   });
 
-  it("offline, not armed: active outline „Pobierz samo, gdy wróci zasięg” → arm", () => {
+  it("offline: arm, or disarm with the caption when armed", () => {
     expect(prepareAction(e02a(), "offline")).toEqual({
       kind: "arm",
-      variant: "secondary",
       label: "Pobierz samo, gdy wróci zasięg",
+      variant: "secondary",
       caption: null,
     });
-  });
-
-  it("offline, armed: „Nie pobieraj samo” → disarm, with the caption", () => {
-    const armed = data(e02a().datasets, "idle", null, true);
-    expect(prepareAction(armed, "offline")).toEqual({
+    expect(prepareAction({ ...e02a(), autoStartArmed: true }, "offline")).toEqual({
       kind: "disarm",
-      variant: "secondary",
       label: "Nie pobieraj samo",
+      variant: "secondary",
       caption: "Pobieranie ruszy samo, gdy wróci zasięg",
     });
-  });
-
-  it("no action while loading", () => {
-    expect(prepareAction(data([]), "loading")).toBeNull();
-  });
-});
-
-describe("announcements", () => {
-  const snap = (overrides: Partial<AnnouncementSnapshot> = {}): AnnouncementSnapshot => ({
-    variant: "downloading",
-    doneCount: 1,
-    total: 5,
-    currentKind: "map",
-    currentPercent: 10,
-    lastAnnouncedAtMs: null,
-    announcedStep: null,
-    ...overrides,
-  });
-
-  it("steps: highest reached of 25 / 50 / 75", () => {
-    expect([0, 24, 25, 49, 50, 74, 75, 99].map(progressStep)).toEqual([0, 0, 25, 25, 50, 50, 75, 75]);
-  });
-
-  it("says nothing on the first look", () => {
-    expect(prepareAnnouncement(null, snap(), NOW_MS)).toBeNull();
-  });
-
-  it("start of the download", () => {
-    expect(prepareAnnouncement(snap({ variant: "start" }), snap({ currentPercent: 0 }), NOW_MS)).toBe(
-      "Pobieranie rozpoczęte.",
-    );
-  });
-
-  it("each dataset done, with the gender of its name", () => {
-    const next = (doneCount: number) => snap({ doneCount, currentKind: "stops", currentPercent: 0 });
-    expect(prepareAnnouncement(snap({ currentKind: "lineup", doneCount: 1 }), next(2), NOW_MS)).toBe(
-      "Line-up pobrany. 2 z 5 gotowe.",
-    );
-    expect(prepareAnnouncement(snap({ currentKind: "map", doneCount: 1 }), next(2), NOW_MS)).toBe(
-      "Mapa terenu pobrana. 2 z 5 gotowe.",
-    );
-    expect(prepareAnnouncement(snap({ currentKind: "departures", doneCount: 1 }), next(2), NOW_MS)).toBe(
-      "Odjazdy pobrane. 2 z 5 gotowe.",
-    );
-  });
-
-  it("dataset done without a known previous dataset: counts only", () => {
-    expect(prepareAnnouncement(snap({ currentKind: null }), snap({ doneCount: 2 }), NOW_MS)).toBe("2 z 5 gotowe");
-  });
-
-  it("stop, and all done", () => {
-    expect(prepareAnnouncement(snap(), snap({ variant: "stopped", currentKind: null }), NOW_MS)).toBe(
-      "Pobieranie przerwane. Pobrane zbiory zostały w telefonie.",
-    );
-    expect(prepareAnnouncement(snap(), snap({ variant: "done", doneCount: 5 }), NOW_MS)).toBe(
-      "Wszystkie zbiory pobrane. Gotowe do pracy offline.",
-    );
-    expect(prepareAnnouncement(snap({ variant: "done" }), snap({ variant: "done" }), NOW_MS)).toBeNull();
-  });
-
-  it("a failure is not announced (the E10d banner is a live region)", () => {
-    expect(prepareAnnouncement(snap(), snap({ variant: "failed", currentKind: null }), NOW_MS)).toBeNull();
-  });
-
-  it("progress: a step once, below a step nothing", () => {
-    expect(prepareAnnouncement(snap(), snap({ currentPercent: 20 }), NOW_MS)).toBeNull();
-    expect(prepareAnnouncement(snap(), snap({ currentPercent: 26 }), NOW_MS)).toBe("Mapa terenu: 25 procent.");
-    expect(
-      prepareAnnouncement(snap({ announcedStep: { kind: "map", step: 25 } }), snap({ currentPercent: 40 }), NOW_MS),
-    ).toBeNull();
-  });
-
-  it("two steps at once: only the higher one", () => {
-    expect(prepareAnnouncement(snap({ currentPercent: 20 }), snap({ currentPercent: 80 }), NOW_MS)).toBe(
-      "Mapa terenu: 75 procent.",
-    );
-  });
-
-  it("progress waits 10 s after the last announcement", () => {
-    const previous = snap({ lastAnnouncedAtMs: NOW_MS - 9_999, announcedStep: { kind: "map", step: 25 } });
-    expect(prepareAnnouncement(previous, snap({ currentPercent: 55 }), NOW_MS)).toBeNull();
-    expect(prepareAnnouncement(previous, snap({ currentPercent: 55 }), NOW_MS + 1)).toBe("Mapa terenu: 50 procent.");
-  });
-
-  it("events ignore the 10 s limit", () => {
-    const previous = snap({ lastAnnouncedAtMs: NOW_MS - 1, currentKind: "lineup" });
-    expect(prepareAnnouncement(previous, snap({ doneCount: 2 }), NOW_MS)).toBe("Line-up pobrany. 2 z 5 gotowe.");
-  });
-
-  it("a step of another dataset is not „already said”", () => {
-    const previous = snap({ announcedStep: { kind: "lineup", step: 75 } });
-    expect(prepareAnnouncement(previous, snap({ currentPercent: 30 }), NOW_MS)).toBe("Mapa terenu: 25 procent.");
-  });
-
-  describe("advanceAnnouncement (memory)", () => {
-    it("remembers the time and the step after a progress announcement", () => {
-      const { text, state } = advanceAnnouncement(snap(), snap({ currentPercent: 52 }), NOW_MS);
-      expect(text).toBe("Mapa terenu: 50 procent.");
-      expect(state).toMatchObject({ lastAnnouncedAtMs: NOW_MS, announcedStep: { kind: "map", step: 50 } });
-    });
-
-    it("keeps the memory when nothing is said", () => {
-      const previous = snap({ lastAnnouncedAtMs: 1, announcedStep: { kind: "map", step: 25 } });
-      const { text, state } = advanceAnnouncement(previous, snap({ currentPercent: 30 }), NOW_MS);
-      expect(text).toBeNull();
-      expect(state).toMatchObject({ lastAnnouncedAtMs: 1, announcedStep: { kind: "map", step: 25 } });
-    });
-
-    it("resume at the same step after stop: no repeat of 50 %", () => {
-      let t = NOW_MS;
-      let state: AnnouncementSnapshot | null = null;
-      const step = (next: AnnouncementSnapshot) => {
-        const result = advanceAnnouncement(state, next, t);
-        state = result.state;
-        t += 11_000;
-        return result.text;
-      };
-      step(snap({ currentPercent: 10 })); // first look
-      expect(step(snap({ currentPercent: 52 }))).toBe("Mapa terenu: 50 procent.");
-      expect(step(snap({ variant: "stopped", currentKind: null, currentPercent: null }))).toBe(
-        "Pobieranie przerwane. Pobrane zbiory zostały w telefonie.",
-      );
-      expect(step(snap({ currentPercent: 52 }))).toBe("Pobieranie rozpoczęte.");
-      expect(step(snap({ currentPercent: 60 }))).toBeNull();
-      expect(step(snap({ currentPercent: 76 }))).toBe("Mapa terenu: 75 procent.");
-    });
-
-    it("a resume above a step counts that step as said", () => {
-      const { state } = advanceAnnouncement(snap({ variant: "stopped" }), snap({ currentPercent: 64 }), NOW_MS);
-      expect(state.announcedStep).toEqual({ kind: "map", step: 50 });
-    });
-  });
-
-  it("announcementSnapshot reads the downloading dataset", () => {
-    const d = data(
-      [entry("lineup", "done"), entry("map", "downloading", { bytesDone: 11.5 * MB }), entry("stops", "waiting")],
-      "downloading",
-    );
-    expect(announcementSnapshot(d, "downloading")).toEqual({
-      variant: "downloading",
-      doneCount: 1,
-      total: 3,
-      currentKind: "map",
-      currentPercent: 64,
-      lastAnnouncedAtMs: null,
-      announcedStep: null,
-    });
-    expect(announcementSnapshot(data([]), "loading")).toMatchObject({ currentKind: null, currentPercent: null, total: 0 });
   });
 });
 
 describe("prepareBanner", () => {
-  it("network: the connection dropped at the dataset (E10d)", () => {
-    expect(prepareBanner(e10d("network"), "failed")).toEqual({
+  it("network with previous data (E10d)", () => {
+    expect(prepareBanner(e10d(), "failed")).toEqual({
       title: "Pobieranie przerwane",
-      body: "Połączenie zerwało się przy mapie terenu. 3 z 5 zbiorów są już w telefonie.",
+      body: "Połączenie zerwało się przy odjazdach. Nic nie zostało zapisane – działają dane z poprzedniego pobrania.",
       accessibilityLabel:
-        "Pobieranie przerwane. Połączenie zerwało się przy mapie terenu. 3 z 5 zbiorów są już w telefonie.",
+        "Pobieranie przerwane. Połączenie zerwało się przy odjazdach. Nic nie zostało zapisane – działają dane z poprzedniego pobrania.",
     });
   });
 
-  it("unknown: no „połączenie zerwało się”", () => {
-    const body = prepareBanner(e10d("unknown"), "failed")?.body ?? "";
-    expect(body).not.toContain("Połączenie");
-    expect(body).toContain("przy mapie terenu");
+  it("network without previous data: try again when there is signal", () => {
+    expect(prepareBanner(e10d("network", null), "failed")?.body).toBe(
+      "Połączenie zerwało się przy odjazdach. Nic nie zostało zapisane. Spróbuj ponownie, gdy będzie zasięg.",
+    );
   });
 
-  it("uses the singular for one dataset", () => {
-    const d = data([entry("lineup", "done"), entry("map", "failed")], "failed", { kind: "network", failedKind: "map" });
-    expect(prepareBanner(d, "failed")?.body).toContain("1 z 2 zbiorów jest już w telefonie");
+  it("unknown: „Coś poszło nie tak przy …”", () => {
+    expect(prepareBanner(e10d("unknown"), "failed")?.body).toBe(
+      "Coś poszło nie tak przy odjazdach. Nic nie zostało zapisane – działają dane z poprzedniego pobrania.",
+    );
+    expect(prepareBanner(e10d("unknown", null), "failed")?.body).toBe(
+      "Coś poszło nie tak przy odjazdach. Nic nie zostało zapisane. Spróbuj ponownie.",
+    );
+  });
+
+  it("a failure while saving names the save", () => {
+    const saving = { ...e10d(), lastError: { kind: "unknown" as const, failedRow: null } };
+    expect(prepareBanner(saving, "failed")?.body).toMatch(/^Coś poszło nie tak przy zapisie danych\./);
   });
 
   it("is null outside failed or without a download error", () => {
@@ -604,63 +273,124 @@ describe("prepareBanner", () => {
 });
 
 describe("readyCard", () => {
-  it("band, total, newest time and departures validTo (E02c)", () => {
-    expect(readyCard(allDone(), "done", NOW)).toEqual({
-      band: "5/5 zbiorów",
-      bandTrailing: "19,7 MB",
+  it("„4/4 zbiorów”, no sizes, „Aktualne na dziś 14:02” (E02c)", () => {
+    expect(readyCard(e02c(), "done", NOW)).toEqual({
+      band: "4/4 zbiorów",
       title: "Gotowe do pracy offline",
-      meta: "Aktualne na dziś 14:05 · odjazdy do 4.07",
-      accessibilityLabel: "Gotowe do pracy offline. 5/5 zbiorów, 19,7 MB. Aktualne na dziś 14:05, odjazdy do 4.07.",
+      meta: "Aktualne na dziś 14:02",
+      accessibilityLabel: "Gotowe do pracy offline. 4/4 zbiorów. Aktualne na dziś 14:02.",
     });
   });
 
-  it("drops the departures part without validTo", () => {
-    const d = data([entry("lineup", "done")], "done");
-    expect(readyCard(d, "done", NOW)?.meta).toBe("Aktualne na dziś 14:02");
+  it("no meta without a date", () => {
+    expect(readyCard({ ...e02c(), downloadedAt: null }, "done", NOW)).toMatchObject({
+      meta: "",
+      accessibilityLabel: "Gotowe do pracy offline. 4/4 zbiorów.",
+    });
   });
 
   it("is null outside done", () => {
-    expect(readyCard(allDone(), "start", NOW)).toBeNull();
+    expect(readyCard(e02a(), "start", NOW)).toBeNull();
   });
 });
 
 describe("buildPrepareView", () => {
-  it("E02a: start body, no banner, no card, rows in display order", () => {
+  it("E02a: start body, rows in PACKAGE_ROWS order", () => {
     const view = buildPrepareView(e02a(), true, NOW);
-    expect(view.variant).toBe("start");
-    expect(view.body).toMatch(/^Pobierz dane, póki masz sieć/);
-    expect(view.banner).toBeNull();
-    expect(view.ready).toBeNull();
-    expect(view.offline).toBeNull();
-    expect(view.rows.map((row) => row.key)).toEqual(KINDS);
+    expect(view).toMatchObject({ variant: "start", body: strings.prepare.body.start, banner: null, ready: null });
+    expect(view.rows.map((r) => r.key)).toEqual(["lineup", "stops", "departures", "weather"]);
   });
 
-  it("E02b: downloading body", () => {
-    expect(buildPrepareView({ ...e02a(), phase: "downloading" }, true, NOW).body).toBe(
-      "Pobieranie trwa też po zamknięciu okna. Nie wyłączaj Wi-Fi.",
-    );
+  it("E02b: downloading body only, no button and no line in its place", () => {
+    const view = buildPrepareView(downloading("event"), true, NOW);
+    expect(view).toMatchObject({ variant: "downloading", body: strings.prepare.body.downloading, action: null });
+    expect(view).not.toHaveProperty("note");
+    expect(view.rows.map((r) => [r.state, r.meta])).toEqual([
+      ["done", "pobrano"],
+      ["downloading", "pobieranie…"],
+      ["waiting", "rozkład 2–4.07"],
+      ["waiting", "prognoza 3 dni"],
+    ]);
   });
 
   it("E02c / E10d: no body", () => {
-    expect(buildPrepareView(allDone(), true, NOW)).toMatchObject({ variant: "done", body: null });
-    expect(buildPrepareView(e10d(), false, NOW)).toMatchObject({ variant: "failed", body: null });
+    expect(buildPrepareView(e02c(), true, NOW).body).toBeNull();
+    expect(buildPrepareView(e10d(), true, NOW).body).toBeNull();
   });
 
-  it("offline: only the S02 notice, no E02a body", () => {
-    const view = buildPrepareView(e02a(), false, NOW);
-    expect(view.body).toBeNull();
-    expect(view.offline).toEqual({
-      eyebrow: "Brak zasięgu",
-      title: "Pobieranie niemożliwe",
-      body: "Pobrane zbiory działają. Resztę pobierzesz, gdy wróci sieć.",
+  it("offline: only the S02 notice", () => {
+    expect(buildPrepareView(e02a(), false, NOW)).toMatchObject({
+      variant: "offline",
+      body: null,
+      offline: { eyebrow: "Brak zasięgu", title: "Pobieranie niemożliwe" },
     });
   });
 
-  it("stopped keeps the E02a body", () => {
-    expect(buildPrepareView({ ...e02a(), phase: "stopped" }, true, NOW).body).toMatch(/^Pobierz dane, póki masz sieć/);
+  it("loading: no rows, no action", () => {
+    expect(buildPrepareView(data([]), true, NOW)).toMatchObject({ variant: "loading", rows: [], action: null });
+  });
+});
+
+describe("announcements", () => {
+  const snap = (
+    variant: AnnouncementSnapshot["variant"],
+    doneCount = 0,
+    currentKind: DatasetKind | null = null,
+    saving = false,
+  ): AnnouncementSnapshot => ({ variant, doneCount, total: 4, saving, currentKind });
+
+  it("says nothing on the first look", () => {
+    expect(prepareAnnouncement(null, snap("downloading", 0, "lineup"))).toBeNull();
   });
 
-  it("loading: no rows, no action", () => {
-    expect(buildPrepareView(data([], "loading"), true, NOW)).toMatchObject({ variant: "loading", rows: [], action: null });
+  it("start of the download, not when the modal opens mid-download", () => {
+    expect(prepareAnnouncement(snap("start"), snap("downloading", 0, "lineup"))).toBe("Pobieranie rozpoczęte.");
+    expect(prepareAnnouncement(snap("failed"), snap("downloading", 0, "lineup"))).toBe("Pobieranie rozpoczęte.");
+    expect(prepareAnnouncement(snap("loading"), snap("downloading", 2, "departures"))).toBeNull();
+  });
+
+  it("each row done, with the gender of its name", () => {
+    expect(prepareAnnouncement(snap("downloading", 0, "lineup"), snap("downloading", 1, "stops"))).toBe(
+      "Line-up pobrany. 1 z 4 gotowe.",
+    );
+    expect(prepareAnnouncement(snap("downloading", 1, "stops"), snap("downloading", 2, "departures"))).toBe(
+      "Przystanki pobrane. 2 z 4 gotowe.",
+    );
+  });
+
+  it("the alerts step does not repeat anything (departures still downloading)", () => {
+    expect(prepareAnnouncement(snap("downloading", 2, "departures"), snap("downloading", 2, "departures"))).toBeNull();
+  });
+
+  it("the last row and saving come together", () => {
+    expect(prepareAnnouncement(snap("downloading", 3, "weather"), snap("downloading", 4, null, true))).toBe(
+      "Pogoda pobrana. 4 z 4 gotowe. Zapisywanie danych.",
+    );
+  });
+
+  it("all done, only after downloading", () => {
+    expect(prepareAnnouncement(snap("downloading", 4, null, true), snap("done", 4))).toBe(
+      "Wszystkie zbiory pobrane. Gotowe do pracy offline.",
+    );
+    expect(prepareAnnouncement(snap("loading"), snap("done", 4))).toBeNull();
+  });
+
+  it("a failure is not announced (the E10d banner is a live region)", () => {
+    expect(prepareAnnouncement(snap("downloading", 2, "departures"), snap("failed"))).toBeNull();
+  });
+
+  it("announcementSnapshot reads the row in progress and saving", () => {
+    expect(announcementSnapshot(downloading("stops"), "downloading")).toEqual({
+      variant: "downloading",
+      doneCount: 2,
+      total: 4,
+      saving: false,
+      currentKind: "departures",
+    });
+    expect(announcementSnapshot(downloading("weather", true), "downloading")).toMatchObject({
+      doneCount: 4,
+      saving: true,
+      currentKind: null,
+    });
   });
 });

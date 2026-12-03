@@ -1,52 +1,33 @@
+import type {
+  DownloadProgress,
+  DownloadStep,
+  EventPackageDownloader,
+} from "@/infrastructure/sync/EventPackageDownloader";
+
 import {
   createDataPackStore,
   type DataPackData,
   type DataPackStoreDeps,
-  type DatasetInfo,
   type DatasetKind,
-  type DownloadDatasetOptions,
+  PACKAGE_ROWS,
+  PACKAGE_STEPS,
+  type PackageInfo,
+  type PackageProgress,
+  type PackageStep,
+  rowsDuring,
   selectDataset,
-  selectDoneBytes,
   selectDoneCount,
-  selectRemainingBytes,
   selectSyncProgress,
-  selectTotalBytes,
   shouldAutoStartAfterLoad,
 } from "../dataPackStore";
 import { type Deferred, deferred } from "../testing/deferred";
 
-const NOW = "2027-06-30T12:00:00.000Z";
 const EVENT = "event-1";
-
-const info = (kind: DatasetKind, sizeBytes: number, overrides: Partial<DatasetInfo> = {}): DatasetInfo => ({
-  kind,
-  sizeBytes,
-  downloadedAt: null,
-  validTo: null,
-  stale: false,
-  ...overrides,
-});
-
-/** E02a, in bytes ×1000 to keep numbers small. */
-const e02a = (): DatasetInfo[] => [
-  info("lineup", 300, { downloadedAt: "2027-06-28T19:12:00+02:00", stale: true }),
-  info("map", 18_000),
-  info("stops", 200),
-  info("departures", 1_100),
-  info("weather", 100),
-];
-
-interface Call {
-  readonly kind: DatasetKind;
-  readonly options: DownloadDatasetOptions;
-  readonly result: Deferred<{ readonly downloadedAt: string }>;
-}
-
-const abortError = (): Error => {
-  const error = new Error("aborted");
-  error.name = "AbortError";
-  return error;
-};
+const OLD = "2027-06-28T19:12:00+02:00";
+const SAVED = "2027-06-30T14:02:00+02:00";
+const E02A: PackageInfo = { downloadedAt: OLD, stale: true };
+const NEVER: PackageInfo = { downloadedAt: null, stale: false };
+const FRESH: PackageInfo = { downloadedAt: SAVED, stale: false };
 
 const networkError = (): Error => {
   const error = new Error("dropped");
@@ -54,640 +35,392 @@ const networkError = (): Error => {
   return error;
 };
 
-/** Lets pending promise callbacks run (fake timers do not touch microtasks). */
+/** Lets pending promise callbacks run. */
 const flush = async () => {
   for (let i = 0; i < 5; i += 1) await Promise.resolve();
 };
 
+const states = (state: Pick<DataPackData, "datasets">): string =>
+  state.datasets.map((entry) => `${entry.kind}:${entry.state}`).join(" ");
+
+const progressOf = (step: PackageStep): PackageProgress => ({
+  step,
+  completed: PACKAGE_STEPS.indexOf(step) + 1,
+  total: PACKAGE_STEPS.length,
+});
+
 describe("dataPackStore", () => {
-  let calls: Call[];
-  /** false = the download "already saved the file" and resolves even after abort (race). */
-  let rejectOnAbort: boolean;
-  let loadDatasets: jest.Mock<Promise<readonly DatasetInfo[]>, [string]>;
+  let loadPackageInfo: jest.Mock<Promise<PackageInfo>, [string]>;
+  let download: Deferred<void>;
+  let onProgress: (progress: PackageProgress) => void;
+  let downloadPackage: jest.Mock<Promise<void>, [string, (progress: PackageProgress) => void]>;
   let deps: DataPackStoreDeps;
 
-  const lastCall = (): Call => {
-    const call = calls[calls.length - 1];
-    if (call === undefined) throw new Error("no download call");
-    return call;
-  };
-
-  const rowStates = (state: DataPackData) =>
-    Object.fromEntries(state.datasets.map((entry) => [entry.info.kind, entry.state]));
-
-  const setup = async (infos: readonly DatasetInfo[] = e02a()) => {
-    loadDatasets.mockResolvedValueOnce(infos);
+  const setup = async (info: PackageInfo = E02A) => {
+    loadPackageInfo.mockResolvedValueOnce(info);
     const store = createDataPackStore(deps);
     await store.getState().load(EVENT);
     return store;
   };
 
-  /** Finishes the current download and waits until the next one starts. */
-  const finishCurrent = async (downloadedAt = NOW) => {
-    lastCall().result.resolve({ downloadedAt });
+  /** Reports every step up to and including `step`. */
+  const reportUntil = (step: PackageStep) => {
+    for (const each of PACKAGE_STEPS.slice(0, PACKAGE_STEPS.indexOf(step) + 1)) onProgress(progressOf(each));
+  };
+
+  /** Ends the download and the read of the saved date. */
+  const succeed = async (saved: PackageInfo = FRESH) => {
+    reportUntil("saving");
+    loadPackageInfo.mockResolvedValueOnce(saved);
+    download.resolve();
     await flush();
   };
 
+  /** Starts and fails during the step after `lastReported` (null = during "event"). */
+  const failAfter = async (store: Awaited<ReturnType<typeof setup>>, lastReported: PackageStep | null) => {
+    const result = store.getState().start();
+    if (lastReported !== null) reportUntil(lastReported);
+    download.reject(networkError());
+    await result;
+  };
+
   beforeEach(() => {
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date(NOW));
-    calls = [];
-    rejectOnAbort = true;
-    loadDatasets = jest.fn<Promise<readonly DatasetInfo[]>, [string]>();
-    deps = {
-      loadDatasets,
-      downloadDataset: (_eventId, kind, options) => {
-        const result = deferred<{ readonly downloadedAt: string }>();
-        // Like the real download: abort rejects with AbortError.
-        options.signal.addEventListener("abort", () => {
-          if (rejectOnAbort) result.reject(abortError());
-        });
-        calls.push({ kind, options, result });
-        return result.promise;
-      },
-    };
+    loadPackageInfo = jest.fn<Promise<PackageInfo>, [string]>();
+    downloadPackage = jest.fn((_eventId: string, listener: (progress: PackageProgress) => void) => {
+      download = deferred<void>();
+      onProgress = listener;
+      return download.promise;
+    });
+    deps = { loadPackageInfo, downloadPackage };
   });
 
-  afterEach(() => {
-    jest.useRealTimers();
+  describe("contract", () => {
+    it("takes EventPackageDownloader.download without an adapter", () => {
+      // Compile-time check: the downloader's signature fits the dependency.
+      const realDownload: EventPackageDownloader["download"] = async () => undefined;
+      const dependency: DataPackStoreDeps["downloadPackage"] = realDownload;
+      const step: PackageStep = "alerts" satisfies DownloadStep;
+      const back: DownloadStep = step;
+      const progress: DownloadProgress = progressOf(back);
+      const fromDownloader: PackageProgress = progress;
+
+      expect(dependency).toBe(realDownload);
+      expect(fromDownloader).toEqual({ step: "alerts", completed: 4, total: 6 });
+    });
+
+    it("lists the rows in one place: line-up, stops, departures (+ alerts), weather – no map", () => {
+      expect(PACKAGE_ROWS.map((row) => [row.kind, row.steps.join("+")])).toEqual([
+        ["lineup", "event"],
+        ["stops", "stops"],
+        ["departures", "departures+alerts"],
+        ["weather", "weather"],
+      ]);
+    });
   });
 
   describe("load", () => {
-    it("maps rows to missing / stale / done in display order", async () => {
-      const store = await setup([
-        info("weather", 100, { downloadedAt: NOW }),
-        info("lineup", 300, { downloadedAt: NOW, stale: true }),
-        info("map", 18_000),
-      ]);
+    it("maps the package info to every row: missing / stale / done", async () => {
+      const never = await setup(NEVER);
+      expect(loadPackageInfo).toHaveBeenCalledWith(EVENT);
+      expect(states(never.getState())).toBe("lineup:missing stops:missing departures:missing weather:missing");
+      expect(never.getState().phase).toBe("idle");
 
-      expect(loadDatasets).toHaveBeenCalledWith(EVENT);
-      expect(store.getState().phase).toBe("idle");
-      expect(store.getState().datasets.map((entry) => entry.info.kind)).toEqual(["lineup", "map", "weather"]);
-      expect(rowStates(store.getState())).toEqual({ lineup: "stale", map: "missing", weather: "done" });
-      expect(selectDataset("weather")(store.getState())?.bytesDone).toBe(100);
+      const stale = await setup(E02A);
+      expect(states(stale.getState())).toBe("lineup:stale stops:stale departures:stale weather:stale");
+      expect(stale.getState()).toMatchObject({ phase: "idle", downloadedAt: OLD, stale: true });
+
+      const fresh = await setup(FRESH);
+      expect(fresh.getState()).toMatchObject({ phase: "done", downloadedAt: SAVED });
+      expect(selectDoneCount(fresh.getState())).toBe(4);
     });
 
-    it("sets phase done when everything is already on the phone", async () => {
-      const store = await setup([info("lineup", 300, { downloadedAt: NOW })]);
-
-      expect(store.getState().phase).toBe("done");
-    });
-
-    it("sets lastError when loading fails", async () => {
-      loadDatasets.mockRejectedValueOnce(new Error("db"));
+    it("sets lastError when reading fails", async () => {
+      loadPackageInfo.mockRejectedValueOnce(new Error("db"));
       const store = createDataPackStore(deps);
 
       await expect(store.getState().load(EVENT)).resolves.toBe(false);
-      expect(store.getState().lastError).toEqual({ kind: "loadFailed" });
+
+      expect(store.getState()).toMatchObject({ phase: "idle", lastError: { kind: "loadFailed" }, datasets: [] });
     });
 
-    describe("same event again (merge)", () => {
-      it("keeps bytesDone and phase after stop; phase is loading meanwhile", async () => {
-        const store = await setup();
-        void store.getState().start();
-        await finishCurrent(); // weather
-        lastCall().options.onBytes(150); // stops
-        store.getState().stop();
-        await flush();
-        const reload = deferred<readonly DatasetInfo[]>();
-        loadDatasets.mockReturnValueOnce(reload.promise);
+    it("drops an older load that ends after a newer one", async () => {
+      const first = deferred<PackageInfo>();
+      loadPackageInfo.mockReturnValueOnce(first.promise).mockResolvedValueOnce(FRESH);
+      const store = createDataPackStore(deps);
 
-        const loading = store.getState().load(EVENT);
-        expect(store.getState().phase).toBe("loading");
-        reload.resolve(e02a().map((d) => (d.kind === "weather" ? { ...d, downloadedAt: NOW } : d)));
+      const older = store.getState().load(EVENT);
+      await store.getState().load(EVENT);
+      first.resolve(NEVER);
 
-        await expect(loading).resolves.toBe(true);
-        expect(store.getState()).toMatchObject({ phase: "stopped", lastError: null });
-        expect(selectDataset("stops")(store.getState())).toMatchObject({ state: "missing", bytesDone: 150 });
-        expect(selectDataset("weather")(store.getState())?.state).toBe("done");
-      });
-
-      it("keeps the E10d banner: failed row, bytesDone, phase and lastError", async () => {
-        const store = await setup([info("stops", 200, { downloadedAt: NOW }), info("map", 18_000)]);
-        void store.getState().start();
-        lastCall().options.onBytes(11_500);
-        lastCall().result.reject(networkError());
-        await flush();
-        loadDatasets.mockResolvedValueOnce([info("stops", 200, { downloadedAt: NOW }), info("map", 18_000)]);
-
-        const loading = store.getState().load(EVENT);
-        expect(store.getState().lastError).toEqual({ kind: "network", failedKind: "map" });
-        await loading;
-
-        expect(store.getState()).toMatchObject({
-          phase: "failed",
-          lastError: { kind: "network", failedKind: "map" },
-        });
-        expect(selectDataset("map")(store.getState())).toMatchObject({ state: "failed", bytesDone: 11_500 });
-        expect(selectRemainingBytes(store.getState())).toBe(6_500);
-      });
-
-      it("lets the database win for a dataset it has as downloaded", async () => {
-        const store = await setup([info("map", 18_000)]);
-        void store.getState().start();
-        lastCall().options.onBytes(11_500);
-        lastCall().result.reject(networkError());
-        await flush();
-        loadDatasets.mockResolvedValueOnce([info("map", 18_000, { downloadedAt: NOW })]);
-
-        await store.getState().load(EVENT);
-
-        expect(store.getState()).toMatchObject({ phase: "done", lastError: null });
-        expect(selectDataset("map")(store.getState())).toMatchObject({ state: "done", bytesDone: 18_000 });
-      });
-
-      it("keeps partial bytes of a dataset still stale in the database", async () => {
-        const store = await setup([info("lineup", 300, { downloadedAt: NOW, stale: true })]);
-        void store.getState().start();
-        lastCall().options.onBytes(100);
-        store.getState().stop();
-        await flush();
-        loadDatasets.mockResolvedValueOnce([info("lineup", 300, { downloadedAt: NOW, stale: true })]);
-
-        await store.getState().load(EVENT);
-
-        expect(selectDataset("lineup")(store.getState())).toMatchObject({ state: "stale", bytesDone: 100 });
-      });
-
-      it("a failed reload keeps the phase and the rows, and reports loadFailed", async () => {
-        const store = await setup([info("map", 18_000)]);
-        void store.getState().start();
-        store.getState().stop();
-        await flush();
-        loadDatasets.mockRejectedValueOnce(new Error("db"));
-
-        await expect(store.getState().load(EVENT)).resolves.toBe(false);
-
-        expect(store.getState()).toMatchObject({ phase: "stopped", lastError: { kind: "loadFailed" } });
-        expect(store.getState().datasets).toHaveLength(1);
-      });
+      await expect(older).resolves.toBe(false);
+      expect(store.getState().downloadedAt).toBe(SAVED);
     });
 
-    it("starts over for another event", async () => {
-      const store = await setup([info("map", 18_000)]);
+    it("is refused while downloading", async () => {
+      const store = await setup();
       void store.getState().start();
-      lastCall().options.onBytes(11_500);
-      lastCall().result.reject(networkError());
-      await flush();
-      loadDatasets.mockResolvedValueOnce([info("map", 18_000)]);
 
-      await store.getState().load("event-2");
-
-      expect(store.getState()).toMatchObject({ eventId: "event-2", phase: "idle", lastError: null });
-      expect(selectDataset("map")(store.getState())).toMatchObject({ state: "missing", bytesDone: 0 });
+      await expect(store.getState().load(EVENT)).resolves.toBe(false);
+      expect(loadPackageInfo).toHaveBeenCalledTimes(1);
     });
 
-    it("ignores a late load after reset", async () => {
-      const pending = deferred<readonly DatasetInfo[]>();
-      loadDatasets.mockReturnValueOnce(pending.promise);
+    it("another event starts from scratch", async () => {
+      const store = await setup(FRESH);
+      loadPackageInfo.mockResolvedValueOnce(NEVER);
+
+      const loading = store.getState().load("event-2");
+      expect(store.getState()).toMatchObject({ eventId: "event-2", phase: "loading", datasets: [], downloadedAt: null });
+      await loading;
+
+      expect(states(store.getState())).toBe("lineup:missing stops:missing departures:missing weather:missing");
+    });
+  });
+
+  describe("start", () => {
+    it("makes the first row downloading before any progress, the rest waiting", async () => {
+      const store = await setup();
+
+      void store.getState().start();
+
+      expect(downloadPackage).toHaveBeenCalledWith(EVENT, expect.any(Function));
+      expect(store.getState()).toMatchObject({ phase: "downloading", saving: false, lastError: null });
+      expect(states(store.getState())).toBe("lineup:downloading stops:waiting departures:waiting weather:waiting");
+    });
+
+    it("moves the rows after each step; departures is done after alerts", async () => {
+      const store = await setup();
+      void store.getState().start();
+      const after: Record<string, string> = {};
+
+      for (const step of PACKAGE_STEPS) {
+        onProgress(progressOf(step));
+        after[step] = `${states(store.getState())} | saving:${String(store.getState().saving)}`;
+      }
+
+      expect(after).toEqual({
+        event: "lineup:done stops:downloading departures:waiting weather:waiting | saving:false",
+        stops: "lineup:done stops:done departures:downloading weather:waiting | saving:false",
+        departures: "lineup:done stops:done departures:downloading weather:waiting | saving:false",
+        alerts: "lineup:done stops:done departures:done weather:downloading | saving:false",
+        weather: "lineup:done stops:done departures:done weather:done | saving:true",
+        saving: "lineup:done stops:done departures:done weather:done | saving:true",
+      });
+      // Still downloading until the promise resolves.
+      expect(store.getState().phase).toBe("downloading");
+      expect(selectSyncProgress(store.getState())).toEqual({ done: 4, total: 4 });
+    });
+
+    it("on success reads the saved date back: phase done, every row done", async () => {
+      const store = await setup();
+      void store.getState().start();
+
+      await succeed();
+
+      expect(loadPackageInfo).toHaveBeenCalledTimes(2);
+      expect(store.getState()).toMatchObject({ phase: "done", saving: false, downloadedAt: SAVED, stale: false });
+      expect(states(store.getState())).toBe("lineup:done stops:done departures:done weather:done");
+    });
+
+    it("uses the clock when the saved date cannot be read", async () => {
+      jest.useFakeTimers({ now: new Date("2027-06-30T12:00:00.000Z") });
+      try {
+        const store = await setup();
+        const result = store.getState().start();
+        reportUntil("saving");
+        loadPackageInfo.mockRejectedValueOnce(new Error("db"));
+        download.resolve();
+
+        await expect(result).resolves.toBe(true);
+        expect(store.getState()).toMatchObject({ phase: "done", downloadedAt: "2027-06-30T12:00:00.000Z" });
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("is refused while downloading and without an event", async () => {
+      const store = await setup();
+      void store.getState().start();
+      await expect(store.getState().start()).resolves.toBe(false);
+      expect(downloadPackage).toHaveBeenCalledTimes(1);
+
+      const empty = createDataPackStore(deps);
+      await expect(empty.getState().start()).resolves.toBe(false);
+      expect(empty.getState().lastError).toEqual({ kind: "notLoaded" });
+    });
+
+    it("is refused when load() failed (no rows to come back to)", async () => {
+      loadPackageInfo.mockRejectedValueOnce(new Error("db"));
+      const store = createDataPackStore(deps);
+      await store.getState().load(EVENT);
+
+      await expect(store.getState().start()).resolves.toBe(false);
+      expect(downloadPackage).not.toHaveBeenCalled();
+    });
+
+    it("downloads again when the package is already fresh", async () => {
+      const store = await setup(FRESH);
+
+      void store.getState().start();
+
+      expect(downloadPackage).toHaveBeenCalledTimes(1);
+      expect(states(store.getState())).toBe("lineup:downloading stops:waiting departures:waiting weather:waiting");
+    });
+  });
+
+  describe("failure", () => {
+    // Last step reported before the failure → the row that was in progress.
+    const cases: readonly (readonly [PackageStep | null, DatasetKind | null])[] = [
+      [null, "lineup"],
+      ["event", "stops"],
+      ["stops", "departures"],
+      ["departures", "departures"],
+      ["alerts", "weather"],
+      ["weather", null],
+    ];
+
+    it.each(cases)("after %s puts every row back, failedRow %s", async (lastReported, failedRow) => {
+      const store = await setup();
+      const before = states(store.getState());
+
+      await failAfter(store, lastReported);
+
+      expect(states(store.getState())).toBe(before);
+      expect(store.getState()).toMatchObject({
+        phase: "failed",
+        saving: false,
+        downloadedAt: OLD,
+        stale: true,
+        lastError: { kind: "network", failedRow },
+      });
+    });
+
+    it("tells a network error from any other", async () => {
+      const store = await setup();
+      const typeError = store.getState().start();
+      download.reject(new TypeError("Network request failed"));
+      await typeError;
+      expect(store.getState().lastError).toEqual({ kind: "network", failedRow: "lineup" });
+
+      const other = store.getState().retry();
+      onProgress(progressOf("event"));
+      download.reject(new Error("bad json"));
+      await other;
+      expect(store.getState().lastError).toEqual({ kind: "unknown", failedRow: "stops" });
+    });
+
+    it("never-downloaded rows go back to missing", async () => {
+      const store = await setup(NEVER);
+
+      await failAfter(store, "stops");
+
+      expect(states(store.getState())).toBe("lineup:missing stops:missing departures:missing weather:missing");
+    });
+
+    it("retry() starts from scratch", async () => {
+      const store = await setup();
+      await failAfter(store, "alerts");
+
+      void store.getState().retry();
+
+      expect(downloadPackage).toHaveBeenCalledTimes(2);
+      expect(store.getState()).toMatchObject({ phase: "downloading", lastError: null });
+      expect(states(store.getState())).toBe("lineup:downloading stops:waiting departures:waiting weather:waiting");
+      await succeed();
+      expect(store.getState().phase).toBe("done");
+    });
+
+    it("a merging load() after a failure keeps phase failed and the error", async () => {
+      const store = await setup();
+      await failAfter(store, "stops");
+      const reload = deferred<PackageInfo>();
+      loadPackageInfo.mockReturnValueOnce(reload.promise);
+
+      const loading = store.getState().load(EVENT);
+      expect(store.getState()).toMatchObject({ phase: "loading", lastError: { kind: "network", failedRow: "departures" } });
+      expect(states(store.getState())).toBe("lineup:stale stops:stale departures:stale weather:stale");
+      reload.resolve(E02A);
+      await loading;
+
+      expect(store.getState()).toMatchObject({ phase: "failed", lastError: { kind: "network", failedRow: "departures" } });
+    });
+
+    it("a load() error after a failure keeps phase failed and shows loadFailed", async () => {
+      const store = await setup();
+      await failAfter(store, null);
+      loadPackageInfo.mockRejectedValueOnce(new Error("db"));
+
+      await store.getState().load(EVENT);
+
+      expect(store.getState()).toMatchObject({ phase: "failed", lastError: { kind: "loadFailed" } });
+    });
+  });
+
+  describe("reset", () => {
+    it("during a download drops late progress and the result", async () => {
+      const store = await setup();
+      const result = store.getState().start();
+      onProgress(progressOf("event"));
+
+      store.getState().reset();
+      onProgress(progressOf("stops"));
+      download.resolve();
+
+      await expect(result).resolves.toBe(false);
+      expect(store.getState()).toMatchObject({ eventId: null, phase: "idle", datasets: [], saving: false });
+      expect(loadPackageInfo).toHaveBeenCalledTimes(1);
+    });
+
+    it("during a download drops a late failure", async () => {
+      const store = await setup();
+      const result = store.getState().start();
+
+      store.getState().reset();
+      download.reject(networkError());
+
+      await expect(result).resolves.toBe(false);
+      expect(store.getState()).toMatchObject({ phase: "idle", lastError: null });
+    });
+
+    it("while the saved date is read drops it", async () => {
+      const store = await setup();
+      const result = store.getState().start();
+      reportUntil("saving");
+      const saved = deferred<PackageInfo>();
+      loadPackageInfo.mockReturnValueOnce(saved.promise);
+      download.resolve();
+      await flush();
+
+      store.getState().reset();
+      saved.resolve(FRESH);
+
+      await expect(result).resolves.toBe(false);
+      expect(store.getState()).toMatchObject({ phase: "idle", downloadedAt: null });
+    });
+
+    it("during load() drops the late answer", async () => {
+      const reload = deferred<PackageInfo>();
+      loadPackageInfo.mockReturnValueOnce(reload.promise);
       const store = createDataPackStore(deps);
       const loading = store.getState().load(EVENT);
 
       store.getState().reset();
-      pending.resolve(e02a());
+      reload.resolve(E02A);
 
       await expect(loading).resolves.toBe(false);
       expect(store.getState()).toMatchObject({ eventId: null, phase: "idle", datasets: [] });
     });
 
-    it("ignores an older load overtaken by a newer one", async () => {
-      const older = deferred<readonly DatasetInfo[]>();
-      loadDatasets.mockReturnValueOnce(older.promise).mockResolvedValueOnce([info("map", 18_000)]);
-      const store = createDataPackStore(deps);
-      const first = store.getState().load(EVENT);
-      await store.getState().load(EVENT);
-
-      older.resolve(e02a());
-
-      await expect(first).resolves.toBe(false);
-      expect(store.getState().datasets).toHaveLength(1);
-    });
-  });
-
-  describe("start", () => {
-    it("downloads smallest first, one at a time, without reordering rows", async () => {
-      const store = await setup();
-      const run = store.getState().start();
-
-      expect(store.getState().phase).toBe("downloading");
-      expect(calls.map((call) => call.kind)).toEqual(["weather"]);
-      expect(rowStates(store.getState())).toEqual({
-        lineup: "waiting",
-        map: "waiting",
-        stops: "waiting",
-        departures: "waiting",
-        weather: "downloading",
-      });
-
-      await finishCurrent();
-      expect(selectDataset("weather")(store.getState())).toMatchObject({
-        state: "done",
-        info: { downloadedAt: NOW, stale: false },
-      });
-      await finishCurrent();
-      await finishCurrent();
-      await finishCurrent();
-      await finishCurrent();
-
-      await expect(run).resolves.toBe(true);
-      expect(calls.map((call) => call.kind)).toEqual(["weather", "stops", "lineup", "departures", "map"]);
-      expect(store.getState().datasets.map((entry) => entry.info.kind)).toEqual([
-        "lineup",
-        "map",
-        "stops",
-        "departures",
-        "weather",
-      ]);
-      expect(store.getState().phase).toBe("done");
-      expect(selectDoneCount(store.getState())).toBe(5);
-    });
-
-    it("skips datasets that are already done", async () => {
-      const store = await setup([info("lineup", 300, { downloadedAt: NOW }), info("map", 18_000)]);
-      void store.getState().start();
-
-      expect(calls.map((call) => call.kind)).toEqual(["map"]);
-      expect(selectDataset("lineup")(store.getState())?.state).toBe("done");
-    });
-
-    it("records startedAtMs and startedAtBytes, starting from 0 bytes", async () => {
+    it("lets a new download start right away", async () => {
       const store = await setup();
       void store.getState().start();
-
-      expect(lastCall().options.resumeFromBytes).toBe(0);
-      expect(selectDataset("weather")(store.getState())).toMatchObject({
-        startedAtMs: Date.parse(NOW),
-        startedAtBytes: 0,
-      });
-      expect(selectDataset("map")(store.getState())).toMatchObject({ state: "waiting", startedAtBytes: null });
-    });
-
-    it("is a no-op while downloading", async () => {
-      const store = await setup();
-      void store.getState().start();
-
-      await expect(store.getState().start()).resolves.toBe(false);
-      await expect(store.getState().retry()).resolves.toBe(false);
-      expect(calls).toHaveLength(1);
-    });
-
-    it("fails with notLoaded before load", async () => {
-      const store = createDataPackStore(deps);
-
-      await expect(store.getState().start()).resolves.toBe(false);
-      expect(store.getState().lastError).toEqual({ kind: "notLoaded" });
-    });
-  });
-
-  describe("stop", () => {
-    it("changes the state synchronously, before the abort", async () => {
-      const store = await setup();
-      void store.getState().start();
-      await finishCurrent(); // weather
-      const current = lastCall(); // stops
-      let abortedWhenStopped: boolean | null = null;
-      const unsubscribe = store.subscribe((state) => {
-        if (state.phase === "stopped") abortedWhenStopped = current.options.signal.aborted;
-      });
-
-      store.getState().stop();
-      unsubscribe();
-
-      expect(abortedWhenStopped).toBe(false);
-      expect(current.options.signal.aborted).toBe(true);
-      expect(store.getState().phase).toBe("stopped");
-      expect(rowStates(store.getState())).toEqual({
-        lineup: "stale",
-        map: "missing",
-        stops: "missing",
-        departures: "missing",
-        weather: "done",
-      });
-    });
-
-    it("keeps bytesDone of the interrupted dataset and does not start the next one", async () => {
-      const store = await setup([info("map", 18_000)]);
-      const run = store.getState().start();
-      lastCall().options.onBytes(11_500);
-
-      store.getState().stop();
-      await flush();
-
-      await expect(run).resolves.toBe(false);
-      expect(selectDataset("map")(store.getState())).toMatchObject({
-        state: "missing",
-        bytesDone: 11_500,
-        startedAtMs: null,
-      });
-      expect(calls).toHaveLength(1);
-      expect(store.getState().phase).toBe("stopped");
-    });
-
-    it("marks a dataset done when it finished despite the abort (race)", async () => {
-      rejectOnAbort = false;
-      const store = await setup();
-      void store.getState().start();
-      const current = lastCall();
-
-      store.getState().stop();
-      current.result.resolve({ downloadedAt: NOW });
-      await flush();
-
-      expect(selectDataset("weather")(store.getState())).toMatchObject({
-        state: "done",
-        info: { downloadedAt: NOW },
-      });
-      expect(store.getState().phase).toBe("stopped");
-      expect(calls).toHaveLength(1);
-    });
-
-    it("does nothing when not downloading", async () => {
-      const store = await setup();
-      const before = store.getState();
-
-      store.getState().stop();
-
-      expect(store.getState()).toBe(before);
-    });
-  });
-
-  describe("failure and retry", () => {
-    it("marks the row failed, keeps bytesDone and stops the queue", async () => {
-      const store = await setup();
-      const run = store.getState().start();
-      await finishCurrent(); // weather
-      await finishCurrent(); // stops
-      await finishCurrent(); // lineup
-      await finishCurrent(); // departures
-      lastCall().options.onBytes(11_500); // map
-
-      lastCall().result.reject(networkError());
-
-      await expect(run).resolves.toBe(false);
-      expect(store.getState().phase).toBe("failed");
-      expect(store.getState().lastError).toEqual({ kind: "network", failedKind: "map" });
-      expect(selectDataset("map")(store.getState())).toMatchObject({ state: "failed", bytesDone: 11_500 });
-      expect(selectRemainingBytes(store.getState())).toBe(6_500);
-    });
-
-    it("does not start later datasets after a failure", async () => {
-      const store = await setup();
-      const run = store.getState().start();
-
-      lastCall().result.reject(new Error("checksum"));
-
-      await expect(run).resolves.toBe(false);
-      expect(calls).toHaveLength(1);
-      expect(store.getState().lastError).toEqual({ kind: "unknown", failedKind: "weather" });
-      expect(rowStates(store.getState())).toEqual({
-        lineup: "stale",
-        map: "missing",
-        stops: "missing",
-        departures: "missing",
-        weather: "failed",
-      });
-    });
-
-    it("retry resumes from bytesDone and finishes", async () => {
-      const store = await setup([info("stops", 200, { downloadedAt: NOW }), info("map", 18_000)]);
-      void store.getState().start();
-      lastCall().options.onBytes(11_500);
-      lastCall().result.reject(networkError());
-      await flush();
-
-      const retry = store.getState().retry();
-
-      expect(store.getState()).toMatchObject({ phase: "downloading", lastError: null });
-      expect(lastCall()).toMatchObject({ kind: "map", options: { resumeFromBytes: 11_500 } });
-      await finishCurrent();
-      await expect(retry).resolves.toBe(true);
-      expect(store.getState().phase).toBe("done");
-      expect(selectDataset("map")(store.getState())).toMatchObject({ state: "done", bytesDone: 18_000 });
-    });
-
-    it("retry after stop resumes the interrupted dataset", async () => {
-      const store = await setup([info("map", 18_000)]);
-      void store.getState().start();
-      lastCall().options.onBytes(4_000);
-      store.getState().stop();
-      expect(selectDataset("map")(store.getState())?.startedAtBytes).toBeNull();
-      await flush();
-
-      void store.getState().retry();
-      await flush();
-
-      expect(calls).toHaveLength(2);
-      expect(lastCall().options.resumeFromBytes).toBe(4_000);
-      expect(selectDataset("map")(store.getState())).toMatchObject({
-        state: "downloading",
-        bytesDone: 4_000,
-        startedAtBytes: 4_000,
-      });
-    });
-
-    it("start after stop resumes too", async () => {
-      const store = await setup([info("map", 18_000)]);
-      void store.getState().start();
-      lastCall().options.onBytes(4_000);
-      store.getState().stop();
-      await flush();
-
-      void store.getState().start();
-      await flush();
-
-      expect(lastCall().options.resumeFromBytes).toBe(4_000);
-    });
-  });
-
-  describe("no parallel downloads", () => {
-    it("stop then retry at once: the next download waits until the aborted one ends", async () => {
-      rejectOnAbort = false;
-      const store = await setup([info("map", 18_000)]);
-      void store.getState().start();
-      const first = lastCall();
-      first.options.onBytes(4_000);
-      store.getState().stop();
-
-      const retry = store.getState().retry();
-      await flush();
-
-      // UI switches at once, the network waits.
-      expect(store.getState().phase).toBe("downloading");
-      expect(selectDataset("map")(store.getState())?.state).toBe("waiting");
-      expect(calls).toHaveLength(1);
-
-      first.result.reject(abortError());
-      await flush();
-
-      expect(calls).toHaveLength(2);
-      expect(lastCall().options.resumeFromBytes).toBe(4_000);
-      await finishCurrent();
-      await expect(retry).resolves.toBe(true);
-    });
-
-    it("skips a dataset the aborted download finished after all", async () => {
-      rejectOnAbort = false;
-      const store = await setup([info("stops", 200), info("map", 18_000)]);
-      void store.getState().start();
-      const first = lastCall(); // stops
-      store.getState().stop();
-      void store.getState().retry();
-
-      first.result.resolve({ downloadedAt: NOW });
-      await flush();
-
-      expect(calls.map((call) => call.kind)).toEqual(["stops", "map"]);
-      expect(selectDataset("stops")(store.getState())?.state).toBe("done");
-    });
-
-    it("ends without downloading when stopped while waiting", async () => {
-      rejectOnAbort = false;
-      const store = await setup([info("map", 18_000)]);
-      void store.getState().start();
-      const first = lastCall();
-      store.getState().stop();
-      const retry = store.getState().retry();
-      store.getState().stop();
-
-      first.result.reject(abortError());
-      await flush();
-
-      await expect(retry).resolves.toBe(false);
-      expect(calls).toHaveLength(1);
-      expect(store.getState().phase).toBe("stopped");
-      expect(selectDataset("map")(store.getState())?.state).toBe("missing");
-    });
-
-    it("reset, load, start: waits for the aborted download and ignores its late result", async () => {
-      rejectOnAbort = false;
-      const store = await setup([info("map", 18_000)]);
-      void store.getState().start();
-      const first = lastCall();
       store.getState().reset();
-      loadDatasets.mockResolvedValueOnce([info("map", 18_000)]);
+      loadPackageInfo.mockResolvedValueOnce(E02A);
       await store.getState().load(EVENT);
 
       void store.getState().start();
-      await flush();
-      expect(calls).toHaveLength(1);
 
-      first.result.resolve({ downloadedAt: NOW });
-      await flush();
-
-      expect(calls).toHaveLength(2);
-      expect(selectDataset("map")(store.getState())).toMatchObject({
-        state: "downloading",
-        info: { downloadedAt: null },
-      });
-    });
-
-    it("ends without downloading when reset while waiting", async () => {
-      rejectOnAbort = false;
-      const store = await setup([info("map", 18_000)]);
-      void store.getState().start();
-      const first = lastCall();
-      store.getState().stop();
-      const retry = store.getState().retry();
-      store.getState().reset();
-
-      first.result.reject(abortError());
-      await flush();
-
-      await expect(retry).resolves.toBe(false);
-      expect(calls).toHaveLength(1);
-      expect(store.getState().datasets).toEqual([]);
-    });
-  });
-
-  describe("reset", () => {
-    it("aborts the download and drops late onBytes and results", async () => {
-      const store = await setup([info("map", 18_000)]);
-      const run = store.getState().start();
-      const current = lastCall();
-
-      store.getState().reset();
-      current.options.onBytes(9_000);
-      jest.advanceTimersByTime(1_000);
-      await flush();
-
-      expect(current.options.signal.aborted).toBe(true);
-      await expect(run).resolves.toBe(false);
-      expect(store.getState()).toMatchObject({ eventId: null, phase: "idle", datasets: [], lastError: null });
-    });
-
-    it("drops a late successful result", async () => {
-      const store = await setup([info("map", 18_000)]);
-      rejectOnAbort = false;
-      void store.getState().start();
-      const current = lastCall();
-
-      store.getState().reset();
-      current.result.resolve({ downloadedAt: NOW });
-      await flush();
-
-      expect(store.getState().datasets).toEqual([]);
-      expect(store.getState().phase).toBe("idle");
-    });
-  });
-
-  describe("onBytes throttle", () => {
-    const bytesOf = (store: Awaited<ReturnType<typeof setup>>) => selectDataset("map")(store.getState())?.bytesDone;
-
-    it("updates at most every 250 ms for small steps, with a trailing update", async () => {
-      const store = await setup([info("map", 100_000)]);
-      void store.getState().start();
-      const { onBytes } = lastCall().options;
-
-      onBytes(100); // < 1 %, too soon
-      onBytes(200);
-      expect(bytesOf(store)).toBe(0);
-
-      jest.advanceTimersByTime(249);
-      expect(bytesOf(store)).toBe(0);
-      jest.advanceTimersByTime(1);
-      expect(bytesOf(store)).toBe(200);
-
-      onBytes(300);
-      expect(bytesOf(store)).toBe(200);
-      jest.advanceTimersByTime(250);
-      expect(bytesOf(store)).toBe(300);
-    });
-
-    it("updates at once when progress jumps by at least 1 %", async () => {
-      const store = await setup([info("map", 100_000)]);
-      void store.getState().start();
-
-      lastCall().options.onBytes(1_000);
-
-      expect(bytesOf(store)).toBe(1_000);
-    });
-
-    it("counts the state updates of a burst", async () => {
-      const store = await setup([info("map", 100_000)]);
-      void store.getState().start();
-      const { onBytes } = lastCall().options;
-      const listener = jest.fn();
-      const unsubscribe = store.subscribe(listener);
-
-      for (let bytes = 1; bytes <= 500; bytes += 1) onBytes(bytes);
-      jest.advanceTimersByTime(250);
-      unsubscribe();
-
-      expect(listener).toHaveBeenCalledTimes(1);
-      expect(bytesOf(store)).toBe(500);
-    });
-
-    it("drops a pending trailing update after stop", async () => {
-      const store = await setup([info("map", 100_000)]);
-      void store.getState().start();
-      lastCall().options.onBytes(100);
-
-      store.getState().stop();
-      const afterStop = store.getState();
-      jest.advanceTimersByTime(250);
-
-      expect(store.getState()).toBe(afterStop);
-      expect(bytesOf(store)).toBe(100);
+      expect(downloadPackage).toHaveBeenCalledTimes(2);
+      expect(store.getState().phase).toBe("downloading");
     });
   });
 
@@ -708,9 +441,8 @@ describe("dataPackStore", () => {
       void store.getState().startIfArmed();
 
       expect(store.getState()).toMatchObject({ phase: "downloading", autoStartArmed: false });
-      expect(calls).toHaveLength(1);
       await expect(store.getState().startIfArmed()).resolves.toBe(false);
-      expect(calls).toHaveLength(1);
+      expect(downloadPackage).toHaveBeenCalledTimes(1);
     });
 
     it("startIfArmed does nothing when not armed", async () => {
@@ -719,28 +451,19 @@ describe("dataPackStore", () => {
       await expect(store.getState().startIfArmed()).resolves.toBe(false);
 
       expect(store.getState().phase).toBe("idle");
-      expect(calls).toHaveLength(0);
+      expect(downloadPackage).not.toHaveBeenCalled();
     });
 
     it("start and retry disarm", async () => {
-      const store = await setup([info("map", 18_000)]);
-      store.getState().armAutoStart();
-      void store.getState().start();
-      expect(store.getState().autoStartArmed).toBe(false);
-
-      lastCall().result.reject(networkError());
-      await flush();
-      store.getState().armAutoStart();
-      void store.getState().retry();
-
-      expect(store.getState().autoStartArmed).toBe(false);
-    });
-
-    it("stop disarms, also when nothing is downloading", async () => {
       const store = await setup();
       store.getState().armAutoStart();
+      const failing = store.getState().start();
+      expect(store.getState().autoStartArmed).toBe(false);
+      download.reject(networkError());
+      await failing;
 
-      store.getState().stop();
+      store.getState().armAutoStart();
+      void store.getState().retry();
 
       expect(store.getState().autoStartArmed).toBe(false);
     });
@@ -757,11 +480,11 @@ describe("dataPackStore", () => {
     it("a reload of the same event keeps it armed, another event disarms", async () => {
       const store = await setup();
       store.getState().armAutoStart();
-      loadDatasets.mockResolvedValueOnce(e02a());
+      loadPackageInfo.mockResolvedValueOnce(E02A);
       await store.getState().load(EVENT);
       expect(store.getState().autoStartArmed).toBe(true);
 
-      loadDatasets.mockResolvedValueOnce(e02a());
+      loadPackageInfo.mockResolvedValueOnce(E02A);
       await store.getState().load("event-2");
       expect(store.getState().autoStartArmed).toBe(false);
     });
@@ -771,8 +494,8 @@ describe("dataPackStore", () => {
     const loadingStore = async () => {
       const store = await setup();
       store.getState().armAutoStart();
-      const reload = deferred<readonly DatasetInfo[]>();
-      loadDatasets.mockReturnValueOnce(reload.promise);
+      const reload = deferred<PackageInfo>();
+      loadPackageInfo.mockReturnValueOnce(reload.promise);
       const loading = store.getState().load(EVENT);
       return { store, reload, loading };
     };
@@ -783,8 +506,8 @@ describe("dataPackStore", () => {
       await expect(store.getState().startIfArmed()).resolves.toBe(false);
 
       expect(store.getState()).toMatchObject({ phase: "loading", autoStartArmed: true });
-      expect(calls).toHaveLength(0);
-      reload.resolve(e02a());
+      expect(downloadPackage).not.toHaveBeenCalled();
+      reload.resolve(E02A);
       await loading;
     });
 
@@ -794,7 +517,7 @@ describe("dataPackStore", () => {
       await expect(store.getState().start()).resolves.toBe(false);
 
       expect(store.getState().autoStartArmed).toBe(true);
-      reload.resolve(e02a());
+      reload.resolve(E02A);
       await loading;
       expect(store.getState().autoStartArmed).toBe(true);
     });
@@ -810,13 +533,13 @@ describe("dataPackStore", () => {
 
     it("startIfArmed after load() starts and disarms", async () => {
       const { store, reload, loading } = await loadingStore();
-      reload.resolve(e02a());
+      reload.resolve(E02A);
       await loading;
 
       void store.getState().startIfArmed();
 
       expect(store.getState()).toMatchObject({ phase: "downloading", autoStartArmed: false });
-      expect(calls).toHaveLength(1);
+      expect(downloadPackage).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -826,13 +549,13 @@ describe("dataPackStore", () => {
 
     it("is true when a load ends, armed and online", () => {
       expect(shouldAutoStartAfterLoad(loading, armedIdle, true)).toBe(true);
-      expect(shouldAutoStartAfterLoad(loading, { phase: "stopped", autoStartArmed: true }, true)).toBe(true);
+      expect(shouldAutoStartAfterLoad(loading, { phase: "failed", autoStartArmed: true }, true)).toBe(true);
     });
 
     it("is false while still loading or when the phase did not come from loading", () => {
       expect(shouldAutoStartAfterLoad(loading, { phase: "loading", autoStartArmed: true }, true)).toBe(false);
       expect(shouldAutoStartAfterLoad({ phase: "idle" }, armedIdle, true)).toBe(false);
-      expect(shouldAutoStartAfterLoad({ phase: "stopped" }, armedIdle, true)).toBe(false);
+      expect(shouldAutoStartAfterLoad({ phase: "failed" }, armedIdle, true)).toBe(false);
     });
 
     it("is false when not armed", () => {
@@ -847,8 +570,8 @@ describe("dataPackStore", () => {
     it("drives a subscription: the network back during load() starts once the load ends", async () => {
       const store = await setup();
       store.getState().armAutoStart();
-      const reload = deferred<readonly DatasetInfo[]>();
-      loadDatasets.mockReturnValueOnce(reload.promise);
+      const reload = deferred<PackageInfo>();
+      loadPackageInfo.mockReturnValueOnce(reload.promise);
       const pending = store.getState().load(EVENT);
       let online: boolean | null = false;
       const unsubscribe = store.subscribe((state, previous) => {
@@ -856,47 +579,40 @@ describe("dataPackStore", () => {
       });
 
       online = true; // onOnline's startIfArmed() would be rejected now (loading)
-      reload.resolve(e02a());
+      reload.resolve(E02A);
       await pending;
       unsubscribe();
 
       expect(store.getState()).toMatchObject({ phase: "downloading", autoStartArmed: false });
-      expect(calls).toHaveLength(1);
+      expect(downloadPackage).toHaveBeenCalledTimes(1);
     });
   });
 
   describe("selectors", () => {
-    const empty: DataPackData = { eventId: null, phase: "idle", datasets: [], lastError: null, autoStartArmed: false };
+    const empty: DataPackData = {
+      eventId: null,
+      phase: "idle",
+      datasets: [],
+      downloadedAt: null,
+      stale: false,
+      saving: false,
+      lastError: null,
+      autoStartArmed: false,
+    };
 
     it("return zeros for an empty list", () => {
       expect(selectDoneCount(empty)).toBe(0);
-      expect(selectTotalBytes(empty)).toBe(0);
-      expect(selectDoneBytes(empty)).toBe(0);
-      expect(selectRemainingBytes(empty)).toBe(0);
       expect(selectSyncProgress(empty)).toBeNull();
       expect(selectSyncProgress({ ...empty, phase: "downloading" })).toEqual({ done: 0, total: 0 });
-      expect(selectDataset("map")(empty)).toBeUndefined();
+      expect(selectDataset("departures")(empty)).toBeUndefined();
     });
 
-    it("count done datasets and bytes, including partial ones", async () => {
-      const store = await setup();
-      void store.getState().start();
-      await finishCurrent(); // weather 100
-      await finishCurrent(); // stops 200
-      lastCall().options.onBytes(150); // lineup, half
+    it("count done rows for the bar „Pobieranie danych 2/4”", () => {
+      const state: DataPackData = { ...empty, phase: "downloading", datasets: rowsDuring("stops") };
 
-      const state = store.getState();
       expect(selectDoneCount(state)).toBe(2);
-      expect(selectTotalBytes(state)).toBe(19_700);
-      expect(selectDoneBytes(state)).toBe(450);
-      expect(selectRemainingBytes(state)).toBe(19_250);
-      expect(selectSyncProgress(state)).toEqual({ done: 2, total: 5 });
-    });
-
-    it("syncProgress is null when not downloading", async () => {
-      const store = await setup();
-
-      expect(selectSyncProgress(store.getState())).toBeNull();
+      expect(selectSyncProgress(state)).toEqual({ done: 2, total: 4 });
+      expect(selectDataset("departures")(state)?.state).toBe("downloading");
     });
   });
 });

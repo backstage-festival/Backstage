@@ -11,7 +11,6 @@ import { PASS_CONTENT_LEFT, PassFrame } from "@/components/PassFrame";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { ScreenState, type ScreenStateKind } from "@/components/ScreenState";
 import {
-  BYTES_PER_MB,
   type OfflineNotice,
   type PrepareActionData,
   type PrepareBanner,
@@ -21,7 +20,7 @@ import {
 import { useConnectionBar } from "@/hooks/useConnectionBar";
 import { type PrepareScreen as PrepareScreenData, usePrepareScreen } from "@/hooks/usePrepareScreen";
 // TEMP until #32: dev panel switches.
-import { failNextDownload, resetMockDataPack, setMockDownloadSpeed } from "@/mocks/mockDataPack";
+import { failNextDownload, resetMockDataPack, setMockStepDelay } from "@/mocks/mockDataPack";
 import { setMockOnline } from "@/mocks/mockStoreDeps";
 import { dataPackStore, useConnectionStore } from "@/store";
 import { strings } from "@/strings";
@@ -37,7 +36,6 @@ function ReadyCard({ card }: { card: ReadyCardData }) {
   return (
     <PassFrame
       band={card.band}
-      bandTrailing={card.bandTrailing}
       bandTone="success"
       bandIcon="inPlan"
       accessibilityLabel={card.accessibilityLabel}
@@ -46,9 +44,11 @@ function ReadyCard({ card }: { card: ReadyCardData }) {
         <Text allowFontScaling={false} style={[textStyle("titleCompact", level), { color: c.textOnLaminate }]}>
           {card.title}
         </Text>
-        <Text allowFontScaling={false} style={[textStyle("labelMeta", level), { color: c.textOnLaminateSecondary }]}>
-          {card.meta}
-        </Text>
+        {card.meta ? (
+          <Text allowFontScaling={false} style={[textStyle("labelMeta", level), { color: c.textOnLaminateSecondary }]}>
+            {card.meta}
+          </Text>
+        ) : null}
       </View>
     </PassFrame>
   );
@@ -104,26 +104,18 @@ function OfflineBlock({ notice }: { notice: OfflineNotice }) {
   );
 }
 
-/** ProgressSummary: eyebrow + MB over the list, one TalkBack stop. */
+/** ProgressSummary: eyebrow over the list, one TalkBack stop (TODO(review): no sizes). */
 function ProgressSummary({ summary }: { summary: ProgressSummaryData }) {
   const { theme, level } = useTheme();
   const c = theme.colors;
-  const style = [textStyle("sectionLabel", level), { color: c.textSecondary }];
   return (
     <View
       accessible
       accessibilityLabel={summary.accessibilityLabel}
-      style={[
-        styles.summary,
-        level > 0 ? styles.summaryStacked : null,
-        { borderBottomColor: c.divider, borderBottomWidth: theme.borderWidth.hairline },
-      ]}
+      style={[styles.summary, { borderBottomColor: c.divider, borderBottomWidth: theme.borderWidth.hairline }]}
     >
-      <Text allowFontScaling={false} style={style}>
-        {summary.left}
-      </Text>
-      <Text allowFontScaling={false} style={style}>
-        {summary.right}
+      <Text allowFontScaling={false} style={[textStyle("sectionLabel", level), { color: c.textSecondary }]}>
+        {summary.label}
       </Text>
     </View>
   );
@@ -164,8 +156,8 @@ function Action({ action, onPress }: { action: PrepareActionData; onPress: () =>
 /* TEMP until #32: dev panel to test the download on a phone (__DEV__)  */
 /* ------------------------------------------------------------------ */
 
-const DEV_SLOW_BYTES_PER_S = 0.3 * BYTES_PER_MB;
-const DEV_FAST_BYTES_PER_S = 2 * BYTES_PER_MB;
+const DEV_SLOW_STEP_MS = 2_000;
+const DEV_FAST_STEP_MS = 200;
 
 function DevButton({ label, accessibilityLabel, onPress }: { label: string; accessibilityLabel: string; onPress: () => void }) {
   const { theme, level } = useTheme();
@@ -191,7 +183,7 @@ function DevButton({ label, accessibilityLabel, onPress }: { label: string; acce
   );
 }
 
-/** Mock switches: drop at the map (E10d), speed, network, reset to E02a. Plain Pressables, not Button. */
+/** Mock switches: drop at departures (E10d), step speed, network, reset to E02a. Plain Pressables, not Button. */
 function DevPanel({ reload }: { reload: () => void }) {
   const { theme, level } = useTheme();
   const d = strings.dev;
@@ -199,7 +191,7 @@ function DevPanel({ reload }: { reload: () => void }) {
   const [fast, setFast] = useState(false);
 
   const toggleSpeed = () => {
-    setMockDownloadSpeed(fast ? DEV_SLOW_BYTES_PER_S : DEV_FAST_BYTES_PER_S);
+    setMockStepDelay(fast ? DEV_SLOW_STEP_MS : DEV_FAST_STEP_MS);
     setFast(!fast);
   };
   const resetMock = () => {
@@ -216,7 +208,11 @@ function DevPanel({ reload }: { reload: () => void }) {
         {d.title}
       </Text>
       <View style={styles.devButtons}>
-        <DevButton label={d.failAtMap} accessibilityLabel={d.a11y.failAtMap} onPress={() => failNextDownload("map")} />
+        <DevButton
+          label={d.failAtDepartures}
+          accessibilityLabel={d.a11y.failAtDepartures}
+          onPress={() => failNextDownload("departures")}
+        />
         {/* The button sets the other speed: label = what a tap does. */}
         <DevButton label={fast ? d.slow : d.fast} accessibilityLabel={d.a11y.speed(!fast)} onPress={toggleSpeed} />
         <DevButton
@@ -246,7 +242,7 @@ function stateFor(screen: PrepareScreenData): ScreenStateKind {
 
 /**
  * S02 · Przygotuj się (modal). Everything scrolls, so 200 % text fits.
- * TalkBack order = S02: close, title, body, card / banner, summary, 5 rows, button.
+ * TalkBack order = S02: close, title, body, card / banner, summary, 4 rows, button (none while downloading).
  */
 export default function PrepareScreen() {
   const { theme, level } = useTheme();
@@ -311,7 +307,7 @@ export default function PrepareScreen() {
             ) : null}
             <View style={styles.section}>
               <ProgressSummary summary={screen.summary} />
-              {/* 5 rows – a plain map, no nested FlatList inside the ScrollView. */}
+              {/* 4 rows – a plain map, no nested FlatList inside the ScrollView. */}
               {screen.rows.map(({ key, ...row }) => (
                 <DatasetRow key={key} testID={`dataset-${key}`} {...row} />
               ))}
@@ -320,8 +316,7 @@ export default function PrepareScreen() {
         )}
 
         <View style={styles.spacer} />
-        {screen.action ? <Action action={screen.action} onPress={screen.onAction} /> : null}
-        {__DEV__ ? <DevPanel reload={screen.reload} /> : null}
+        {screen.action ? <Action action={screen.action} onPress={screen.onAction} /> : null}        {__DEV__ ? <DevPanel reload={screen.reload} /> : null}
       </ScrollView>
       {connectionBar}
     </SafeAreaView>
@@ -336,14 +331,7 @@ const styles = StyleSheet.create({
   section: { marginTop: spacing.section },
   spacer: { flexGrow: 1, minHeight: spacing.section },
   action: { gap: spacing.s2 },
-  summary: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: spacing.s2,
-    paddingBottom: spacing.s2,
-  },
-  summaryStacked: { flexDirection: "column" },
+  summary: { paddingBottom: spacing.s2 },
   cardBody: {
     paddingLeft: PASS_CONTENT_LEFT,
     paddingRight: spacing.s4,

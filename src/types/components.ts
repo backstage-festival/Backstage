@@ -461,17 +461,12 @@ export interface PassFrameProps {
 export type DatasetRowState = "missing" | "stale" | "waiting" | "downloading" | "done" | "failed";
 
 export interface DatasetRowProps {
-  name: string; // „Mapa terenu”
-  meta: string; // „11,5 / 18 MB”
-  /** E02b: „ok. 20 s” after the meta – stays lowercase, unlike the meta. */
-  metaTail?: string;
+  name: string; // „Odjazdy”
+  /** „pobrano 28.06, 19:12”; empty = no meta line. */
+  meta: string;
   state: DatasetRowState;
-  /** 0–1, bar under the meta line ('downloading', 'failed'). */
-  progress?: number;
   icon: IconName;
-  /** „64%” on the right – 'downloading' only. */
-  percent?: string;
-  /** The whole row is one TalkBack stop: „Mapa terenu, 18 MB, pobrano 64 procent”. */
+  /** The whole row is one TalkBack stop: „Odjazdy, rozkład 2–4.07, czeka”. */
   accessibilityLabel: string;
   testID?: string;
 }

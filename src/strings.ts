@@ -576,36 +576,35 @@ export const strings = {
     },
   },
 
-  /** S02 · Przygotuj się (E02a–c, E10d). Sizes come formatted („0,3”, „11,5”). */
+  /** S02 · Przygotuj się (E02a–c, E10d). One package download (EventPackageDownloader). */
   prepare: {
     title: "Przygotuj się",
     body: {
+      // TODO(review): „mapę terenu” left out – there is no map row for now.
       start:
-        "Pobierz dane, póki masz sieć: line-up (listę koncertów), mapę terenu, przystanki, odjazdy i pogodę. Na terenie stoczni zasięg potrafi zniknąć na długo.",
+        "Pobierz dane, póki masz sieć: line-up (listę koncertów), przystanki, odjazdy i pogodę. Na terenie stoczni zasięg potrafi zniknąć na długo.",
       downloading: "Pobieranie trwa też po zamknięciu okna. Nie wyłączaj Wi-Fi.",
     },
     close: "Zamknij",
     closeWhileDownloading: "Zamknij, pobieranie trwa dalej",
-    megabytes: (value: string) => `${value} MB`,
-    progressBytes: (done: string, total: string) => `${done} / ${total} MB`,
     dataset: {
       lineup: "Line-up",
-      map: "Mapa terenu",
       stops: "Przystanki",
       departures: "Odjazdy",
       weather: "Pogoda",
     },
-    /** „przy …” – the dataset in the locative case (E10d banner). */
+    /** „przy …” – the row in the locative case (E10d banner). */
     datasetLocative: {
       lineup: "line-upie",
-      map: "mapie terenu",
       stops: "przystankach",
       departures: "odjazdach",
       weather: "pogodzie",
     },
+    /** E10d: the transaction failed after every row was fetched. */
+    savingLocative: "zapisie danych",
     /**
-     * TODO(#32): the timetable range and the forecast length are not in DatasetInfo
-     * (only validTo) – fixed until the dataset manifest carries them.
+     * TODO(#32): the timetable range and the forecast length are not in the
+     * package info – fixed until the package carries them.
      */
     datasetExtra: {
       departures: "rozkład 2–4.07",
@@ -613,69 +612,71 @@ export const strings = {
     },
     meta: {
       notDownloaded: "nie pobrano",
+      downloading: "pobieranie…",
+      /** Row fetched, the package is not saved yet. */
+      downloaded: "pobrano",
       downloadedAt: (when: string) => `pobrano ${when}`,
-      interruptedAt: (progress: string) => `przerwano przy ${progress}`,
       today: (time: string) => `dziś ${time}`,
       dateTime: (date: string, time: string) => `${date}, ${time}`,
       day: (day: number, month: string) => `${day}.${month}`,
-      etaSeconds: (seconds: number) => `ok. ${seconds} s`,
-      etaMinutes: (minutes: number) => `ok. ${minutes} min`,
+      failed: "błąd",
     },
     /** Right column of DatasetRow (C13). Uppercase comes from the text style. */
     row: {
       waiting: "Czeka",
+      downloading: "Pobiera",
       stale: "Stare",
       failed: "Błąd",
       missing: "–",
-      percent: (n: number) => `${n}%`,
     },
     a11y: {
       row: (name: string, parts: readonly string[]) => [name, ...parts].join(", "),
-      percent: (n: number) => `pobrano ${n} procent`,
-      interruptedAtPercent: (n: number) => `przerwano przy ${n} procent`,
-      etaSeconds: (seconds: number) =>
-        `około ${seconds} ${plural(seconds, "sekunda", "sekundy", "sekund")}`,
-      etaMinutes: (minutes: number) => `około ${minutes} ${minutesWord(minutes)}`,
       waiting: "czeka",
+      downloading: "pobieranie",
       stale: "stare dane",
       failed: "błąd",
-      summary: (left: string, right: string) => `${left}, ${right}`,
-      progressBytes: (done: string, total: string) => `${done} z ${total} MB`,
       count: (n: number) => `${n} ${plural(n, "zbiór", "zbiory", "zbiorów")}`,
-      ready: (band: string, title: string, meta: string) => `${title}. ${band}. ${meta}.`,
+      ready: (band: string, title: string, meta: string) => (meta === "" ? `${title}. ${band}.` : `${title}. ${band}. ${meta}.`),
       banner: (title: string, body: string) => `${title}. ${body}`,
     },
+    /** Line over the list (TODO(review): no sizes in the package contract). */
     summary: {
       count: (n: number) => `Zbiory · ${n}`,
-      total: (size: string) => `razem ${size}`,
       done: (done: number, total: number) => `${done} z ${total} gotowe`,
-      remaining: (size: string) => `zostało ${size}`,
+      saving: "Zapisywanie…",
+      nothingSaved: "Nic nie zapisano",
     },
     action: {
       start: "Pobierz dane wydarzenia",
-      startCaption: (size: string) => `${size} · najlepiej przez Wi-Fi`,
-      stop: "Przerwij pobieranie",
-      stopCaption: "Pobrane zbiory zostaną w telefonie",
-      retry: (size: string) => `Ponów · ${size}`,
-      /** After „Przerwij” – not on the boards. */
-      resume: (size: string) => `Wznów · ${size}`,
-      resumeCaption: (from: string | null) =>
-        from === null ? "Pobrane zbiory działają" : `Wznowi od ${from} · pobrane zbiory działają`,
+      startCaption: "Najlepiej przez Wi-Fi",
+      retry: "Ponów",
+      // TODO(review): the retry captions.
+      retryCaption: (hasPrevious: boolean) =>
+        hasPrevious ? "Zacznie od początku · działają dane z poprzedniego pobrania" : "Zacznie od początku",
       toPlan: "Do planu",
       toPlanCaption: "Odśwież rano, jeśli line-up się zmieni",
     },
+    /** E10d (TODO(review): texts for the one-transaction download). */
     banner: {
       title: "Pobieranie przerwane",
-      network: (where: string, done: number, total: number) =>
-        `Połączenie zerwało się przy ${where}. ${done} z ${total} zbiorów ${done === 1 ? "jest" : "są"} już w telefonie.`,
-      unknown: (where: string, done: number, total: number) =>
-        `Coś poszło nie tak przy ${where}. ${done} z ${total} zbiorów ${done === 1 ? "jest" : "są"} już w telefonie.`,
+      network: (where: string, hasPrevious: boolean) =>
+        `Połączenie zerwało się przy ${where}. ${
+          hasPrevious
+            ? "Nic nie zostało zapisane – działają dane z poprzedniego pobrania."
+            : "Nic nie zostało zapisane. Spróbuj ponownie, gdy będzie zasięg."
+        }`,
+      unknown: (where: string, hasPrevious: boolean) =>
+        `Coś poszło nie tak przy ${where}. ${
+          hasPrevious
+            ? "Nic nie zostało zapisane – działają dane z poprzedniego pobrania."
+            : "Nic nie zostało zapisane. Spróbuj ponownie."
+        }`,
     },
     ready: {
-      band: (done: number, total: number) => `${done}/${total} ${plural(total, "zbiór", "zbiory", "zbiorów")}`,
+      /** „4/4 zbiorów” reads „4 z 4 zbiorów” – always the genitive plural. */
+      band: (done: number, total: number) => `${done}/${total} zbiorów`,
       title: "Gotowe do pracy offline",
       meta: (when: string) => `Aktualne na ${when}`,
-      departuresUntil: (day: string) => `odjazdy do ${day}`,
     },
     offline: {
       eyebrow: "Brak zasięgu",
@@ -694,7 +695,7 @@ export const strings = {
   /** S02 part C: ConnectionBar while downloading, auto-download, TalkBack announcements. */
   dataPack: {
     bar: {
-      /** E02b: „Pobieranie danych 2/5”. */
+      /** E02b: „Pobieranie danych 2/4”. */
       downloading: "Pobieranie danych",
       a11y: (done: number, total: number) => `Pobieranie danych: ${done} z ${total}.`,
     },
@@ -706,7 +707,6 @@ export const strings = {
     /** Grammatical gender of the dataset names, for „pobrany / pobrana / pobrane”. */
     datasetGender: {
       lineup: "m",
-      map: "f",
       stops: "pl",
       departures: "pl",
       weather: "f",
@@ -715,8 +715,7 @@ export const strings = {
       started: "Pobieranie rozpoczęte.",
       datasetDone: (name: string, gender: "m" | "f" | "pl", done: number, total: number) =>
         `${name} ${gender === "m" ? "pobrany" : gender === "f" ? "pobrana" : "pobrane"}. ${done} z ${total} gotowe.`,
-      progress: (name: string, percent: number) => `${name}: ${percent} procent.`,
-      stopped: "Pobieranie przerwane. Pobrane zbiory zostały w telefonie.",
+      saving: "Zapisywanie danych.",
       complete: "Wszystkie zbiory pobrane. Gotowe do pracy offline.",
     },
   },
@@ -724,15 +723,15 @@ export const strings = {
   /** TEMP until #32: dev panel on S02 (only in __DEV__ builds). */
   dev: {
     title: "Dev",
-    failAtMap: "Zerwij przy mapie",
+    failAtDepartures: "Zerwij przy odjazdach",
     slow: "Wolno",
     fast: "Szybko",
     goOffline: "Offline",
     goOnline: "Online",
     resetMock: "Reset mocka",
     a11y: {
-      failAtMap: "Dev: zerwij połączenie przy pobieraniu mapy",
-      speed: (fast: boolean) => (fast ? "Dev: szybkie pobieranie, 2 MB na sekundę" : "Dev: wolne pobieranie, 0,3 MB na sekundę"),
+      failAtDepartures: "Dev: zerwij połączenie przy pobieraniu odjazdów",
+      speed: (fast: boolean) => (fast ? "Dev: szybkie pobieranie, krok co 0,2 sekundy" : "Dev: wolne pobieranie, krok co 2 sekundy"),
       network: (online: boolean) => (online ? "Dev: przełącz na offline" : "Dev: przełącz na online"),
       resetMock: "Dev: przywróć mock do stanu startowego",
     },

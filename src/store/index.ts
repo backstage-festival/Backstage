@@ -108,21 +108,15 @@ export type { AuthError, SessionUser } from "./authStore";
 export { selectIsCheckedIn, selectIsCheckInPending } from "./checkInStore";
 export type { CheckInError } from "./checkInStore";
 export { toConnectionBarState } from "./connectionStore";
-export {
-  DATASET_KINDS,
-  selectDataset,
-  selectDoneBytes,
-  selectDoneCount,
-  selectRemainingBytes,
-  selectSyncProgress,
-  selectTotalBytes,
-} from "./dataPackStore";
+export { PACKAGE_ROWS, selectDataset, selectDoneCount, selectSyncProgress } from "./dataPackStore";
 export type {
   DataPackError,
   DataPackPhase,
   DatasetEntry,
-  DatasetInfo,
   DatasetKind,
+  PackageInfo,
+  PackageProgress,
+  PackageStep,
 } from "./dataPackStore";
 export { selectHasLineup } from "./lineupStore";
 export type { Lineup, LineupError } from "./lineupStore";

@@ -1,11 +1,12 @@
-// TEMP: mock deps until #32 (DI)
+// TODO(#32): mock deps until DI wires EventPackageDownloader.
 /**
- * In-memory dataset download for S02 „Przygotuj się”. Sizes and the start state
- * follow E02a: line-up downloaded on 28.06 and stale, the rest not downloaded.
- * Bytes arrive in chunks every ~100 ms; abort and resume work like the real
- * resumable download. Dev switches: failNextDownload(), setMockDownloadSpeed().
+ * In-memory event package download for S02 „Przygotuj się”, shaped like
+ * EventPackageDownloader: one call, progress after each step, nothing saved
+ * before the "saving" step. Start state = E02a: package downloaded on 28.06,
+ * 19:12 and stale. Dev switches: failNextDownload(step), setMockStepDelay().
  */
-import type { DataPackStoreDeps, DatasetInfo, DatasetKind } from "@/store/dataPackStore";
+import type { DataPackStoreDeps, PackageInfo, PackageStep } from "@/store/dataPackStore";
+import { PACKAGE_STEPS } from "@/store/dataPackStore";
 
 import { demoEvent } from "./demoData";
 import { MOCK_DELAY_MS } from "./mockStoreDeps";
@@ -13,92 +14,58 @@ import { MOCK_DELAY_MS } from "./mockStoreDeps";
 /** TODO(#71 Q5): the event comes from the session. */
 export const mockDataPackEventId = demoEvent.id;
 
-const MB = 1_000_000;
-export const MOCK_CHUNK_INTERVAL_MS = 100;
-/** E10d: the connection drops at ~64 % of the dataset (11,5 / 18 MB). */
-const FAIL_AT = 0.64;
+export const DEFAULT_MOCK_STEP_DELAY_MS = 700;
 
-const initialDatasets = (): DatasetInfo[] => [
-  { kind: "lineup", sizeBytes: 0.3 * MB, downloadedAt: "2027-06-28T19:12:00+02:00", validTo: null, stale: true },
-  { kind: "map", sizeBytes: 18 * MB, downloadedAt: null, validTo: null, stale: false },
-  { kind: "stops", sizeBytes: 0.2 * MB, downloadedAt: null, validTo: null, stale: false },
-  { kind: "departures", sizeBytes: 1.1 * MB, downloadedAt: null, validTo: "2027-07-04T23:59:59+02:00", stale: false },
-  { kind: "weather", sizeBytes: 0.1 * MB, downloadedAt: null, validTo: "2027-07-04T23:59:59+02:00", stale: false },
-];
+const initialInfo = (): PackageInfo => ({ downloadedAt: "2027-06-28T19:12:00+02:00", stale: true });
 
-let datasets = initialDatasets();
-/** Bytes per second. */
-let speed = 1 * MB;
-/** undefined = not armed, null = the next dataset whatever its kind. */
-let failArmed: DatasetKind | null | undefined;
+let info = initialInfo();
+let stepDelayMs = DEFAULT_MOCK_STEP_DELAY_MS;
+/** undefined = not armed. */
+let failAt: PackageStep | undefined;
 
-/** Makes the next download (or the next one of `kind`) drop the connection once – E10d. */
-export function failNextDownload(kind?: DatasetKind): void {
-  failArmed = kind ?? null;
+/** Makes the next download drop the connection once, during `step` (E10d). */
+export function failNextDownload(step: PackageStep): void {
+  failAt = step;
 }
 
-/** Download speed in bytes per second (default 1 MB/s). */
-export function setMockDownloadSpeed(bytesPerSecond: number): void {
-  speed = Math.max(1, bytesPerSecond);
+/** How long each step takes (default 700 ms). */
+export function setMockStepDelay(ms: number): void {
+  stepDelayMs = Math.max(0, ms);
 }
 
 /** Back to E02a (dev menu, tests). */
 export function resetMockDataPack(): void {
-  datasets = initialDatasets();
-  speed = 1 * MB;
-  failArmed = undefined;
+  info = initialInfo();
+  stepDelayMs = DEFAULT_MOCK_STEP_DELAY_MS;
+  failAt = undefined;
 }
 
-const namedError = (name: string, message: string): Error => {
-  const error = new Error(message);
-  error.name = name;
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+const networkError = (): Error => {
+  const error = new Error("Mock connection dropped (failNextDownload).");
+  error.name = "NetworkError";
   return error;
 };
 
 export const mockDataPackDeps: DataPackStoreDeps = {
-  loadDatasets: (eventId) =>
-    new Promise((resolve) => {
-      setTimeout(() => resolve(eventId === mockDataPackEventId ? [...datasets] : []), MOCK_DELAY_MS);
-    }),
+  loadPackageInfo: async (eventId) => {
+    await wait(MOCK_DELAY_MS);
+    return eventId === mockDataPackEventId ? { ...info } : { downloadedAt: null, stale: false };
+  },
 
-  downloadDataset: (_eventId, kind, { signal, resumeFromBytes, onBytes }) =>
-    new Promise((resolve, reject) => {
-      const info = datasets.find((item) => item.kind === kind);
-      if (info === undefined) {
-        reject(new Error(`Unknown dataset ${kind}.`));
-        return;
+  downloadPackage: async (eventId, onProgress) => {
+    const failing = failAt;
+    failAt = undefined;
+    const total = PACKAGE_STEPS.length;
+    for (const [index, step] of PACKAGE_STEPS.entries()) {
+      await wait(stepDelayMs);
+      if (step === failing) throw networkError();
+      // As the downloader: the package is written in the "saving" step only.
+      if (step === "saving" && eventId === mockDataPackEventId) {
+        info = { downloadedAt: new Date().toISOString(), stale: false };
       }
-      if (signal.aborted) {
-        reject(namedError("AbortError", "Download aborted."));
-        return;
-      }
-      const shouldFail = failArmed === null || failArmed === kind;
-      if (shouldFail) failArmed = undefined;
-      const failAt = Math.max(resumeFromBytes, info.sizeBytes * FAIL_AT);
-      let done = Math.min(Math.max(0, resumeFromBytes), info.sizeBytes);
-
-      const onAbort = () => {
-        clearInterval(timer);
-        reject(namedError("AbortError", "Download aborted."));
-      };
-      const timer = setInterval(() => {
-        done = Math.min(info.sizeBytes, done + (speed * MOCK_CHUNK_INTERVAL_MS) / 1000);
-        if (shouldFail && done >= failAt) {
-          clearInterval(timer);
-          signal.removeEventListener("abort", onAbort);
-          onBytes(failAt);
-          reject(namedError("NetworkError", "Mock connection dropped (failNextDownload)."));
-          return;
-        }
-        onBytes(done);
-        if (done >= info.sizeBytes) {
-          clearInterval(timer);
-          signal.removeEventListener("abort", onAbort);
-          const downloadedAt = new Date().toISOString();
-          datasets = datasets.map((item) => (item.kind === kind ? { ...item, downloadedAt, stale: false } : item));
-          resolve({ downloadedAt });
-        }
-      }, MOCK_CHUNK_INTERVAL_MS);
-      signal.addEventListener("abort", onAbort, { once: true });
-    }),
+      onProgress({ step, completed: index + 1, total });
+    }
+  },
 };

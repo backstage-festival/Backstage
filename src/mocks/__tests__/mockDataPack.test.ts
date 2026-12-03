@@ -1,20 +1,18 @@
+import type { PackageProgress } from "@/store/dataPackStore";
+
 import {
+  DEFAULT_MOCK_STEP_DELAY_MS,
   failNextDownload,
   mockDataPackDeps,
   mockDataPackEventId,
   resetMockDataPack,
-  setMockDownloadSpeed,
+  setMockStepDelay,
 } from "../mockDataPack";
 
-const download = (kind: "map" | "weather", resumeFromBytes = 0) => {
-  const controller = new AbortController();
-  const onBytes = jest.fn<void, [number]>();
-  const result = mockDataPackDeps.downloadDataset(mockDataPackEventId, kind, {
-    signal: controller.signal,
-    resumeFromBytes,
-    onBytes,
-  });
-  return { controller, onBytes, result };
+const loadInfo = async () => {
+  const loading = mockDataPackDeps.loadPackageInfo(mockDataPackEventId);
+  await jest.runOnlyPendingTimersAsync();
+  return loading;
 };
 
 describe("mockDataPack", () => {
@@ -27,53 +25,52 @@ describe("mockDataPack", () => {
     jest.useRealTimers();
   });
 
-  it("starts like E02a: line-up stale, the rest not downloaded", async () => {
-    const loading = mockDataPackDeps.loadDatasets(mockDataPackEventId);
-    jest.runOnlyPendingTimers();
-    const datasets = await loading;
+  it("starts like E02a: package downloaded on 28.06, 19:12 and stale", async () => {
+    await expect(loadInfo()).resolves.toEqual({ downloadedAt: "2027-06-28T19:12:00+02:00", stale: true });
+  });
 
-    expect(datasets.map((d) => [d.kind, d.downloadedAt !== null, d.stale])).toEqual([
-      ["lineup", true, true],
-      ["map", false, false],
-      ["stops", false, false],
-      ["departures", false, false],
-      ["weather", false, false],
+  it("reports the six steps in order, one per step delay, and saves at the end", async () => {
+    const progress: PackageProgress[] = [];
+    const result = mockDataPackDeps.downloadPackage(mockDataPackEventId, (p) => progress.push(p));
+
+    await jest.advanceTimersByTimeAsync(DEFAULT_MOCK_STEP_DELAY_MS);
+    expect(progress).toEqual([{ step: "event", completed: 1, total: 6 }]);
+    await jest.advanceTimersByTimeAsync(DEFAULT_MOCK_STEP_DELAY_MS * 5);
+    await expect(result).resolves.toBeUndefined();
+
+    expect(progress.map((p) => [p.step, p.completed])).toEqual([
+      ["event", 1],
+      ["stops", 2],
+      ["departures", 3],
+      ["alerts", 4],
+      ["weather", 5],
+      ["saving", 6],
     ]);
+    const saved = await loadInfo();
+    expect(saved.stale).toBe(false);
+    expect(saved.downloadedAt).not.toBe("2027-06-28T19:12:00+02:00");
   });
 
-  it("reports bytes in chunks, resumes and saves downloadedAt", async () => {
-    setMockDownloadSpeed(1_000_000);
-    const { onBytes, result } = download("map", 17_800_000);
+  it("failNextDownload(step) drops the connection during that step once, saving nothing", async () => {
+    setMockStepDelay(10);
+    failNextDownload("departures");
+    const onProgress = jest.fn<void, [PackageProgress]>();
+    const failing = mockDataPackDeps.downloadPackage(mockDataPackEventId, onProgress);
+    const rejected = expect(failing).rejects.toMatchObject({ name: "NetworkError" });
+    await jest.advanceTimersByTimeAsync(100);
+    await rejected;
 
-    jest.advanceTimersByTime(100);
-    expect(onBytes).toHaveBeenLastCalledWith(17_900_000);
-    jest.advanceTimersByTime(100);
-    await expect(result).resolves.toEqual({ downloadedAt: expect.any(String) });
+    expect(onProgress.mock.calls.map(([p]) => p.step)).toEqual(["event", "stops"]);
+    expect((await loadInfo()).stale).toBe(true);
 
-    const loading = mockDataPackDeps.loadDatasets(mockDataPackEventId);
-    jest.runOnlyPendingTimers();
-    expect((await loading).find((d) => d.kind === "map")?.downloadedAt).not.toBeNull();
+    const next = mockDataPackDeps.downloadPackage(mockDataPackEventId, () => undefined);
+    await jest.advanceTimersByTimeAsync(100);
+    await expect(next).resolves.toBeUndefined();
   });
 
-  it("rejects with AbortError on abort", async () => {
-    const { controller, result } = download("map");
-
-    controller.abort();
-
-    await expect(result).rejects.toMatchObject({ name: "AbortError" });
-  });
-
-  it("failNextDownload(kind) drops the connection at ~64 % of that dataset once", async () => {
-    setMockDownloadSpeed(18_000_000);
-    failNextDownload("map");
-    const weather = download("weather");
-    jest.advanceTimersByTime(100);
-    await expect(weather.result).resolves.toBeDefined();
-
-    const map = download("map");
-    jest.advanceTimersByTime(1_000);
-
-    await expect(map.result).rejects.toMatchObject({ name: "NetworkError" });
-    expect(map.onBytes).toHaveBeenLastCalledWith(18_000_000 * 0.64);
+  it("knows no other event", async () => {
+    const loading = mockDataPackDeps.loadPackageInfo("other");
+    await jest.runOnlyPendingTimersAsync();
+    await expect(loading).resolves.toEqual({ downloadedAt: null, stale: false });
   });
 });
