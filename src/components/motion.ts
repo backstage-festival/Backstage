@@ -114,3 +114,62 @@ export function useCompassRotation(angle: number, animate: boolean): Animated.An
 
   return rotate;
 }
+
+/**
+ * Board A „Puls alertu »Wyjdź teraz«”: 0 → 1 over motion.pulse (1600 ms,
+ * decelerate), looped without a pause, on the native driver. Inactive (reduced
+ * motion, muted) stops the loop at once and parks the value at 0; turning it
+ * back on restarts the loop. Callers map it to scale and opacity only.
+ */
+export function usePulse(active: boolean): Animated.Value {
+  const [pulse] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    pulse.stopAnimation();
+    pulse.setValue(0);
+    if (!active) return undefined;
+    const loop = Animated.loop(
+      Animated.timing(pulse, {
+        toValue: 1,
+        duration: motion.pulse.duration,
+        easing: Easing.bezier(...motion.pulse.easing),
+        useNativeDriver: true,
+      }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [active, pulse]);
+
+  return pulse;
+}
+
+/**
+ * Board A „Zmiana statusu wiadomości”: the sync icon turns with motion.syncSpin
+ * (900 ms, linear, looped) while `active`; under reduced motion it stands still.
+ * Returns the rotate string for `transform: [{ rotate }]`.
+ */
+export function useSpin(active: boolean, animate: boolean): Animated.AnimatedInterpolation<string> {
+  const [rotation] = useState(() => new Animated.Value(0));
+  const rotate = useMemo(
+    () => rotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] }),
+    [rotation],
+  );
+
+  useEffect(() => {
+    rotation.stopAnimation();
+    rotation.setValue(0);
+    if (!active || !animate) return undefined;
+    const loop = Animated.loop(
+      Animated.timing(rotation, {
+        toValue: 1,
+        duration: motion.syncSpin.duration,
+        easing: Easing.bezier(...motion.syncSpin.easing),
+        useNativeDriver: true,
+      }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [active, animate, rotation]);
+
+  return rotate;
+}
