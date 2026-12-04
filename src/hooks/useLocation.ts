@@ -4,6 +4,8 @@ import type { Coordinates, Unsubscribe } from "@/domain/entities/common";
 import type { ILocationService } from "@/domain/repositories/ILocationService";
 import { mockLocationService } from "@/mocks/mockStoreDeps";
 
+import { createHeadingFeed } from "./headingFeed";
+
 // TEMP: mock service until #32 (DI) – screens never touch src/infrastructure.
 const locationService: ILocationService = mockLocationService;
 
@@ -82,8 +84,9 @@ export interface HeadingWatch {
 }
 
 /**
- * Live compass heading. TODO: smooth with headingSmoother from
- * feature/compass-network-service – raw readings for now.
+ * Live compass heading, smoothed (HeadingSmoother, EMA ≈ 5 readings) and
+ * updated at most every 100 ms (board A). One smoother per subscription,
+ * reset when the screen stops watching.
  */
 export function useHeading(): HeadingWatch {
   const [heading, setHeading] = useState<number | null>(null);
@@ -94,12 +97,15 @@ export function useHeading(): HeadingWatch {
     const timer = setTimeout(() => {
       if (active) setTimedOut(true);
     }, HEADING_WAIT_MS);
+    const feed = createHeadingFeed((degrees) => {
+      if (active) setHeading(degrees);
+    });
     const watch = subscribe(
       () =>
         locationService.watchHeading((degrees) => {
           if (!active) return;
           clearTimeout(timer);
-          setHeading(degrees);
+          feed.push(degrees);
         }),
       () => active,
     );
@@ -107,6 +113,7 @@ export function useHeading(): HeadingWatch {
       active = false;
       clearTimeout(timer);
       watch.stop();
+      feed.stop();
     };
   }, []);
 
