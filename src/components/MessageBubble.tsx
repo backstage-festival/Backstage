@@ -17,7 +17,7 @@ import {
 import type { IconName, MessageBubbleProps, MessageStatus } from "@/types/components";
 
 import { Icon } from "./Icon";
-import { useReduceMotion, usePressScale } from "./motion";
+import { useReduceMotion, usePressScale, useSpin } from "./motion";
 import { StatusTag } from "./StatusTag";
 
 /** C04: bubble max width 280, padding 10 / 12 (border eats into it), header gap 6, status icon 14. */
@@ -144,7 +144,8 @@ function useStatusChange(status: MessageStatus | undefined, reduceMotion: boolea
 
 /**
  * C04 · MessageBubble. Status is always icon + word under the bubble, never
- * colour alone; the queue is a dashed frame like offline.
+ * colour alone; the queue is a dashed frame like offline. Motion (board A):
+ * only the status label animates on change; the sync icon spins while sending.
  */
 function MessageBubbleBase({
   id,
@@ -167,6 +168,8 @@ function MessageBubbleBase({
 
   const own = author === "me";
   const effectiveStatus: MessageStatus | undefined = own ? (status ?? "sent") : undefined;
+  // Board A: the sync icon of „Wysyłanie…” turns (motion.syncSpin); still under reduced motion.
+  const spin = useSpin(effectiveStatus === "sending", !reduceMotion);
 
   // Bubble look per author / status.
   let background = c.surfaceRaised;
@@ -233,7 +236,13 @@ function MessageBubbleBase({
               <StatusTag label={label} tone="error" icon="close" fill="outline" />
             ) : (
               <>
-                <Icon name={STATUS_ICON_NAME[effectiveStatus]} size={STATUS_ICON} color={c.textOffline} />
+                {effectiveStatus === "sending" ? (
+                  <Animated.View style={{ transform: [{ rotate: spin }] }}>
+                    <Icon name={STATUS_ICON_NAME.sending} size={STATUS_ICON} color={c.textOffline} />
+                  </Animated.View>
+                ) : (
+                  <Icon name={STATUS_ICON_NAME[effectiveStatus]} size={STATUS_ICON} color={c.textOffline} />
+                )}
                 <Text allowFontScaling={false} style={[textStyle("label", level), { color: c.textOffline }]}>
                   {label}
                 </Text>
