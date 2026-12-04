@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
 
-import { shortestRotation } from "@/hooks/tentRows";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { motion, radius, size, spacing, textStyle } from "@/theme/theme";
@@ -10,6 +9,7 @@ import type { DistanceGaugeProps } from "@/types/components";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { useReduceMotion } from "./motion";
+import { shortestRotation } from "./rotation";
 import { StatusTag } from "./StatusTag";
 
 const t = strings.concert;

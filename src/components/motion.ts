@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing } from "react-native";
 
-import { nextRotationTarget } from "@/hooks/tentRows";
 import { useTheme } from "@/theme/ThemeProvider";
 import { motion } from "@/theme/theme";
+
+import { nextRotationTarget } from "./rotation";
 
 /** System „reduce motion” (Android: remove animations), updated live. */
 export function useSystemReduceMotion(): boolean {
