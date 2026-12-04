@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 
-import { mockBearing } from "@/mocks/bearing";
 import { selectPlace, usePlacesStore } from "@/store";
 import type { LoadStatus } from "@/store/optimistic";
 import { strings } from "@/strings";
@@ -8,7 +7,7 @@ import type { CompassArrowProps } from "@/types/components";
 
 import {
   arrowAngle,
-  type BearingFn,
+  bearingBetween,
   compassA11yLabel,
   compassStateOf,
   distanceBetween,
@@ -19,9 +18,6 @@ import {
 import { MOCK_GPS_ACCURACY_M, useHeading, usePosition } from "./useLocation";
 import { useThrottledA11yLabel } from "./useThrottledA11yLabel";
 import { usePlacesLoader } from "./useTentScreen";
-
-// TODO: replace with bearingCalculator from feature/compass-network-service.
-const bearing: BearingFn = mockBearing;
 
 const t = strings.tent;
 
@@ -49,7 +45,7 @@ export function usePlaceGuide(placeId: string | null): PlaceGuide {
     if (place === null) return null;
     const distanceM = position === null ? null : distanceBetween(position, place.location);
     const state = compassStateOf({ distanceM, heading, headingTimedOut: timedOut });
-    const angle = arrowAngle(bearing, position, place.location, heading);
+    const angle = arrowAngle(bearingBetween, position, place.location, heading);
     return {
       label: place.label,
       title: place.type === "tent" ? t.guide.tentTitle : place.label,
@@ -81,6 +77,7 @@ export function usePlaceGuide(placeId: string | null): PlaceGuide {
     compass: {
       state: view.state,
       bearingDeg: view.angle,
+      headingDeg: heading,
       distance: view.distance,
       walk: view.walk,
       accuracy: t.accuracy(MOCK_GPS_ACCURACY_M),

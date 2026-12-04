@@ -378,8 +378,10 @@ export type CompassState = "guiding" | "near" | "calibrating" | "noHeading";
 
 export interface CompassArrowProps {
   state: CompassState;
-  /** Arrow angle already relative to the top of the phone, 0–360° clockwise. */
+  /** Arrow angle already relative to the top of the phone (bearing − heading), 0–360° clockwise. */
   bearingDeg: number;
+  /** Where the top of the phone points, 0–359° clockwise from north; null = no compass reading. The dial turns by −heading. */
+  headingDeg: number | null;
   distance: string; // „240 m”
   walk: string | null; // „3 min”
   accuracy: string; // „±8 m”

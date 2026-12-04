@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, StyleSheet, Text, View } from "react-native";
 
-import { shortestRotation } from "@/hooks/tentRows";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle } from "@/theme/theme";
 import type { CompassArrowProps } from "@/types/components";
 
 import { Icon } from "./Icon";
+import { useCompassRotation, useReduceMotion } from "./motion";
 
 /** C06: ring 296 dp, 260 dp at 200 % text. */
 const RING_XL = 260;
@@ -24,7 +23,7 @@ const TICK_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315] as const;
 const TICK_LONG = spacing.s6;
 const TICK_SHORT = spacing.s3;
 
-/** One tick: a full-ring layer turned by `angle`, the tick at its top edge. Static transform. */
+/** One tick: a full-ring layer turned by `angle`, the tick at its top edge. Static transform inside the dial layer. */
 function Tick({ angle, ring, color, width }: { angle: number; ring: number; color: string; width: number }) {
   const length = angle === 0 ? TICK_LONG : TICK_SHORT;
   return (
@@ -82,13 +81,17 @@ function ArrowShape({ height, color, notchColor }: ArrowShapeProps) {
 /**
  * C06 · CompassArrow – ring with the N mark, the arrow (guiding) or a state
  * message, then distance, walking time and „<opis> · ±8 m” under the ring.
- * Rotation: transform rotate on an Animated.Value set along the shortest turn.
- * TODO(#34): smooth Animated.timing(motion.compass, useNativeDriver: true).
+ * Rotation (board A): the arrow turns to `bearingDeg` (bearing − heading), the
+ * dial (ticks + „N”) turns with the phone by −`headingDeg`, so „N” points north.
+ * Both use useCompassRotation: shortest turn, < 2° ignored, 150 ms
+ * motion.compass on the native driver; instant under reduced motion. Without
+ * a heading (calibrating / noHeading) the dial stays at 0.
  * The whole block is one TalkBack stop; its label is throttled by the caller.
  */
 export function CompassArrow({
   state,
   bearingDeg,
+  headingDeg,
   distance,
   walk,
   accuracy,
@@ -104,18 +107,10 @@ export function CompassArrow({
   const textWidth = ring * RING_TEXT_RATIO;
   const ringBorder = theme.borderWidth.control * RING_BORDER_FACTOR;
 
-  // Unbounded degrees, so 350° → 10° turns forward, not all the way back.
-  const [rotation] = useState(() => new Animated.Value(0));
-  const rotate = useMemo(
-    () => rotation.interpolate({ inputRange: [0, 360], outputRange: ["0deg", "360deg"] }),
-    [rotation],
-  );
-  const current = useRef(0);
-
-  useEffect(() => {
-    current.current = shortestRotation(current.current, bearingDeg);
-    rotation.setValue(current.current);
-  }, [bearingDeg, rotation]);
+  const ringInner = ring - ringBorder * 2;
+  const animate = !useReduceMotion();
+  const arrowRotate = useCompassRotation(bearingDeg, animate);
+  const dialRotate = useCompassRotation(headingDeg === null ? 0 : -headingDeg, animate);
 
   const message = (title: string, body: string, color: string, warning: boolean) => (
     <View style={[styles.message, { maxWidth: textWidth }]}>
@@ -143,15 +138,18 @@ export function CompassArrow({
           { width: ring, height: ring, borderColor: c.border, borderWidth: ringBorder },
         ]}
       >
-        {TICK_ANGLES.map((angle) => (
-          // E07b: the long tick over „N” is light, the other seven take the ring colour.
-          <Tick key={angle} angle={angle} ring={ring - ringBorder * 2} color={angle === 0 ? c.textPrimary : c.border} width={ringBorder} />
-        ))}
-        <Text allowFontScaling={false} style={[textStyle("eyebrow", level), styles.north, { color: c.textPrimary }]}>
-          {t.north}
-        </Text>
+        {/* Dial: turns with the phone (−heading); the ticks keep their static 45° layout inside it. */}
+        <Animated.View style={[styles.dial, { width: ringInner, height: ringInner, transform: [{ rotate: dialRotate }] }]}>
+          {TICK_ANGLES.map((angle) => (
+            // E07b: the long tick over „N” is light, the other seven take the ring colour.
+            <Tick key={angle} angle={angle} ring={ringInner} color={angle === 0 ? c.textPrimary : c.border} width={ringBorder} />
+          ))}
+          <Text allowFontScaling={false} style={[textStyle("eyebrow", level), styles.north, { color: c.textPrimary }]}>
+            {t.north}
+          </Text>
+        </Animated.View>
         {state === "guiding" ? (
-          <Animated.View style={{ transform: [{ rotate }] }}>
+          <Animated.View style={{ transform: [{ rotate: arrowRotate }] }}>
             <View style={styles.arrowStack}>
               <ArrowShape height={arrow + ARROW_OUTLINE * 4} color={c.background} notchColor={null} />
               <View style={styles.arrowOnTop}>
@@ -193,6 +191,7 @@ export function CompassArrow({
 const styles = StyleSheet.create({
   block: { alignItems: "center", gap: spacing.s3 },
   ring: { borderRadius: radius.round, alignItems: "center", justifyContent: "center" },
+  dial: { position: "absolute", alignItems: "center", justifyContent: "center" },
   north: { position: "absolute", top: TICK_LONG + spacing.s1 },
   tickLayer: { position: "absolute", alignItems: "center" },
   halves: { flexDirection: "row" },

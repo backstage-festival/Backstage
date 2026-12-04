@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing } from "react-native";
 
+import { nextRotationTarget } from "@/hooks/tentRows";
 import { useTheme } from "@/theme/ThemeProvider";
 import { motion } from "@/theme/theme";
 
@@ -59,4 +60,56 @@ export function usePressScale(to: number = motion.press.scale) {
   const onPressOut = useCallback(() => animateTo(1), [animateTo]);
 
   return { scale, onPressIn, onPressOut };
+}
+
+/**
+ * Compass rotation (board A, „Obrót strzałki kompasu”; C06). Every new `angle`
+ * moves the target by the shortest delta (|delta| < 2° is ignored), the value
+ * stays unbounded so 350° → 10° turns forward. Animated.timing with
+ * motion.compass (150 ms, no spring, no loop) on the native driver; the
+ * previous animation is stopped first. `animate` false (reduced motion) jumps
+ * to the target with setValue – the compass keeps working. Returns the rotate
+ * string for `transform: [{ rotate }]`.
+ */
+export function useCompassRotation(angle: number, animate: boolean): Animated.AnimatedInterpolation<string> {
+  const [rotation] = useState(() => new Animated.Value(0));
+  const target = useRef(0);
+  const rotate = useMemo(
+    () =>
+      rotation.interpolate({
+        inputRange: [-360, 360],
+        outputRange: ["-360deg", "360deg"],
+        extrapolate: "extend",
+      }),
+    [rotation],
+  );
+
+  useEffect(() => {
+    const next = nextRotationTarget(target.current, angle);
+    if (next === target.current) return;
+    target.current = next;
+    rotation.stopAnimation();
+    if (!animate) {
+      rotation.setValue(next);
+      return;
+    }
+    Animated.timing(rotation, {
+      toValue: next,
+      duration: motion.compass.duration,
+      easing: Easing.bezier(...motion.compass.easing),
+      useNativeDriver: true,
+    }).start();
+  }, [angle, animate, rotation]);
+
+  // Reduced motion switched on mid-turn: finish at the target at once.
+  useEffect(() => {
+    if (animate) return;
+    rotation.stopAnimation();
+    rotation.setValue(target.current);
+  }, [animate, rotation]);
+
+  // No animation keeps running after the compass unmounts.
+  useEffect(() => () => rotation.stopAnimation(), [rotation]);
+
+  return rotate;
 }
