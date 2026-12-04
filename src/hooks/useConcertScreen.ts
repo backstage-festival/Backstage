@@ -5,7 +5,6 @@ import { Linking } from "react-native";
 import { CHECK_IN_RADIUS_METERS } from "@/domain/utils/geofence";
 import { stageIdOf } from "@/components/mappers";
 import { stageNumber } from "@/components/PerformanceCard";
-import { mockBearing } from "@/mocks/bearing";
 import {
   checkInStore,
   lineupStore,
@@ -40,14 +39,11 @@ import {
 } from "./concertCard";
 import { passSerial, stageCodesOf } from "./planRows";
 import { toPlanNote } from "./usePlanScreen";
-import { type BearingFn, formatDistance, relativeAngle, spokenDistance, walkMinutes } from "./tentRows";
+import { bearingBetween, formatDistance, relativeAngle, spokenDistance, walkMinutes } from "./tentRows";
 import { useHeading, usePosition } from "./useLocation";
 import { useNow } from "./useNow";
 import { useSession } from "./useSession";
 import { useThrottledA11yLabel } from "./useThrottledA11yLabel";
-
-// TODO: replace with bearingCalculator from feature/compass-network-service (as usePlaceGuide).
-const bearing: BearingFn = mockBearing;
 
 const t = strings.concert;
 
@@ -175,8 +171,8 @@ export function useConcertScreen(concertId: string | null): ConcertScreen {
     stage === undefined || position === null
       ? null
       : heading === null
-        ? bearing(position, stage.location)
-        : relativeAngle(bearing(position, stage.location), heading);
+        ? bearingBetween(position, stage.location)
+        : relativeAngle(bearingBetween(position, stage.location), heading);
 
   // Hooks run on every render, so the throttle gets neutral values before the concert is known.
   const announced = useThrottledA11yLabel(

@@ -1,11 +1,12 @@
 /**
  * Pure view mappers for S07 / 07b (Namiot). No React, no stores.
- * The direction to the target (bearing) is a parameter – the domain version
- * lives on another branch (see src/mocks/bearing.ts).
+ * The direction to the target (bearing) is a parameter (`BearingFn`);
+ * screens pass `bearingBetween`, the adapter over the domain bearingCalculator.
  */
 import { formatTime } from "@/components/mappers";
 import type { Coordinates } from "@/domain/entities/common";
 import type { SavedPlace, SavedPlaceType } from "@/domain/entities/SavedPlace";
+import { calculateBearingInDegrees } from "@/domain/utils/bearingCalculator";
 import { calculateDistanceInMeters } from "@/domain/utils/distanceCalculator";
 import { DEFAULT_WALKING_SPEED_MPS } from "@/domain/utils/leaveNowCalculator";
 import { strings } from "@/strings";
@@ -40,6 +41,13 @@ export function firstParam(value: string | string[] | undefined): string | null 
 export function distanceBetween(from: Coordinates, to: Coordinates): number {
   return calculateDistanceInMeters(from.latitude, from.longitude, to.latitude, to.longitude);
 }
+
+/**
+ * `BearingFn` over the domain bearingCalculator (lat/lon arguments → Coordinates).
+ * The domain value is rounded to whole degrees, 0–359.
+ */
+export const bearingBetween: BearingFn = (from, to) =>
+  calculateBearingInDegrees(from.latitude, from.longitude, to.latitude, to.longitude);
 
 const kmText = (m: number): string => (m / METERS_PER_KM).toFixed(1).replace(".", ",");
 
@@ -82,6 +90,25 @@ export function shortestRotation(current: number, target: number): number {
   if (delta > 180) delta -= 360;
   if (delta <= -180) delta += 360;
   return current + delta;
+}
+
+/** Board A: a turn smaller than this is sensor noise – the compass does not move. */
+export const MIN_ROTATION_DEG = 2;
+
+/**
+ * Board A („Obrót strzałki kompasu”): the next target of a compass rotation.
+ * `previousTarget` is the last target (unbounded degrees, never wrapped),
+ * `angle` the new reading in any range. The delta takes the shortest way, in
+ * (−180, 180]; |delta| < 2° keeps the previous target (no animation).
+ * 350 → 10 gives +20 (370), 10 → 350 gives −20 (−10).
+ */
+export function nextRotationTarget(
+  previousTarget: number,
+  angle: number,
+  minDelta: number = MIN_ROTATION_DEG,
+): number {
+  const next = shortestRotation(previousTarget, angle);
+  return Math.abs(next - previousTarget) < minDelta ? previousTarget : next;
 }
 
 export interface CompassInput {
