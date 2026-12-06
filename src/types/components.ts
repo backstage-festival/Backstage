@@ -106,12 +106,19 @@ export interface NowPassProps {
 
 export type ConnectionBarState = "online" | "offline" | "syncing" | "noData";
 
+/** What „syncing” means: sending queued messages or downloading the event datasets (S02). */
+export type ConnectionBarSyncKind = "messages" | "datasets";
+
 export interface ConnectionBarProps {
   state: ConnectionBarState;
   detail: string; // „Dane z 14:05”
   queued: number;
   syncProgress?: { done: number; total: number };
   trailing?: string; // „Odświeżę sam”
+  /** Default "messages" („Wysyłanie 3 wiadomości”); "datasets" = „Pobieranie danych 2/5” (E02b). */
+  syncKind?: ConnectionBarSyncKind;
+  /** Default true. false = no live region – the screen announces on its own (S02 modal). */
+  announce?: boolean;
   testID?: string;
 }
 
@@ -476,13 +483,37 @@ export interface TextFieldProps {
 /* PassFrame – laminate pass shell (C01 NowPass, C08 tent, S01)          */
 /* ------------------------------------------------------------------ */
 
+/** Band colour of the pass: ink (default) or success (S02 / E02c „5/5 zbiorów”). */
+export type PassBandTone = "ink" | "success";
+
 export interface PassFrameProps {
   band: string; // „All access”
   bandTrailing?: string; // „2–4.07.2027”
   /** Band label font: condensed (S01 „ALL ACCESS”) or mono (tent, default). Trailing label is always mono. */
   bandLook?: "condensed" | "mono";
+  /** Ink band with laminate text (default) or success band with dark text (E02c). */
+  bandTone?: PassBandTone;
+  /** Icon before the band label, in the band text colour (E02c: ✓). */
+  bandIcon?: IconName;
   /** One TalkBack stop for the whole pass when set (S01); otherwise children are read. */
   accessibilityLabel?: string;
   children: ReactNode;
+  testID?: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* C13 · DatasetRow (S02)                                               */
+/* ------------------------------------------------------------------ */
+
+export type DatasetRowState = "missing" | "stale" | "waiting" | "downloading" | "done" | "failed";
+
+export interface DatasetRowProps {
+  name: string; // „Odjazdy”
+  /** „pobrano 28.06, 19:12”; empty = no meta line. */
+  meta: string;
+  state: DatasetRowState;
+  icon: IconName;
+  /** The whole row is one TalkBack stop: „Odjazdy, rozkład 2–4.07, czeka”. */
+  accessibilityLabel: string;
   testID?: string;
 }

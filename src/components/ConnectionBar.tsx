@@ -59,7 +59,16 @@ function useProgress(ratio: number, reduceMotion: boolean) {
  * C03 · ConnectionBar – always right above the tab bar. Says where the data
  * comes from and how many messages wait. Polite live region; never takes focus.
  */
-export function ConnectionBar({ state, detail, queued, syncProgress, trailing, testID }: ConnectionBarProps) {
+export function ConnectionBar({
+  state,
+  detail,
+  queued,
+  syncProgress,
+  trailing,
+  syncKind = "messages",
+  announce = true,
+  testID,
+}: ConnectionBarProps) {
   const { theme, level } = useTheme();
   const c = theme.colors;
   const reduceMotion = useReduceMotion();
@@ -81,10 +90,12 @@ export function ConnectionBar({ state, detail, queued, syncProgress, trailing, t
   const stateWord = online ? strings.connection.online : strings.connection.offline;
   const right = syncing ? strings.connection.progress(done, total) : trailing;
   const showQueue = !syncing && queued > 0;
+  const datasets = syncKind === "datasets";
+  const syncLabel = datasets ? strings.dataPack.bar.downloading : strings.connection.sending(total);
 
   let a11yLabel: string;
   if (syncing) {
-    a11yLabel = strings.connection.a11y.syncing(done, total);
+    a11yLabel = datasets ? strings.dataPack.bar.a11y(done, total) : strings.connection.a11y.syncing(done, total);
   } else {
     a11yLabel = `${stateWord}. ${detail}.`;
     if (showQueue) a11yLabel += ` ${strings.connection.a11y.queued(queued)}`;
@@ -104,7 +115,7 @@ export function ConnectionBar({ state, detail, queued, syncProgress, trailing, t
       accessible
       accessibilityRole="text"
       accessibilityLabel={a11yLabel}
-      accessibilityLiveRegion="polite"
+      accessibilityLiveRegion={announce ? "polite" : "none"}
       style={[
         styles.bar,
         frame,
@@ -116,7 +127,7 @@ export function ConnectionBar({ state, detail, queued, syncProgress, trailing, t
       </Animated.View>
 
       <Text allowFontScaling={false} style={[styles.shrink, textStyle("barLabel", level), { color: labelColor }]}>
-        {syncing ? strings.connection.sending(total) : stateWord}
+        {syncing ? syncLabel : stateWord}
         {syncing ? null : (
           <Text allowFontScaling={false} style={[textStyle("barMeta", level), { color: metaColor }]}>
             {strings.common.separator}

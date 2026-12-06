@@ -5,6 +5,8 @@ import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle } from "@/theme/theme";
 import type { PassFrameProps } from "@/types/components";
 
+import { Icon } from "./Icon";
+
 /**
  * Pass slot („dziurka”) like NowPass (C01): 16 from the left, 46 from the top
  * with the 30 dp band – i.e. 16 under the band. The band grows (two lines at
@@ -21,10 +23,22 @@ export const PASS_CONTENT_LEFT = 44;
  * left, children below the band. NowPass keeps its own shell (press scale and
  * the ink band when an alert is on screen) – it could move here later.
  */
-export function PassFrame({ band, bandTrailing, bandLook = "mono", accessibilityLabel, children, testID }: PassFrameProps) {
+export function PassFrame({
+  band,
+  bandTrailing,
+  bandLook = "mono",
+  bandTone = "ink",
+  bandIcon,
+  accessibilityLabel,
+  children,
+  testID,
+}: PassFrameProps) {
   const { theme, level } = useTheme();
   const c = theme.colors;
   const single = accessibilityLabel !== undefined;
+  // S02 (E02c): success band with dark text; ink band with laminate text everywhere else.
+  const bandBackground = bandTone === "success" ? c.success : c.textOnLaminate;
+  const bandForeground = bandTone === "success" ? c.textOnAccent : c.laminate;
   const [bandHeight, setBandHeight] = useState<number>(size.passBand);
   const onBandLayout = useCallback((event: LayoutChangeEvent) => {
     setBandHeight(event.nativeEvent.layout.height);
@@ -41,18 +55,25 @@ export function PassFrame({ band, bandTrailing, bandLook = "mono", accessibility
         onLayout={onBandLayout}
         style={[
           styles.band,
-          { backgroundColor: c.textOnLaminate, borderColor: c.laminate, borderWidth: theme.borderWidth.hairline },
+          { backgroundColor: bandBackground, borderColor: c.laminate, borderWidth: theme.borderWidth.hairline },
           level > 0 ? styles.bandStacked : null,
         ]}
       >
-        <Text
-          allowFontScaling={false}
-          style={[textStyle(bandLook === "condensed" ? "displayXS" : "eyebrow", level), styles.shrink, { color: c.laminate }]}
-        >
-          {band}
-        </Text>
+        <View style={[styles.bandLead, styles.shrink]}>
+          {bandIcon ? <Icon name={bandIcon} size={size.iconSmall} color={bandForeground} /> : null}
+          <Text
+            allowFontScaling={false}
+            style={[
+              textStyle(bandLook === "condensed" ? "displayXS" : "eyebrow", level),
+              styles.shrink,
+              { color: bandForeground },
+            ]}
+          >
+            {band}
+          </Text>
+        </View>
         {bandTrailing ? (
-          <Text allowFontScaling={false} style={[textStyle("data", level), { color: c.laminate }]}>
+          <Text allowFontScaling={false} style={[textStyle("data", level), { color: bandForeground }]}>
             {bandTrailing}
           </Text>
         ) : null}
@@ -88,6 +109,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.pass,
   },
   bandStacked: { flexDirection: "column", alignItems: "flex-start", paddingVertical: spacing.s1 },
+  bandLead: { flexDirection: "row", alignItems: "center", gap: spacing.s1 },
   shrink: { flexShrink: 1 },
   slot: { position: "absolute", left: SLOT_LEFT, borderRadius: radius.slot },
 });
