@@ -106,12 +106,19 @@ export interface NowPassProps {
 
 export type ConnectionBarState = "online" | "offline" | "syncing" | "noData";
 
+/** What „syncing” means: sending queued messages or downloading the event datasets (S02). */
+export type ConnectionBarSyncKind = "messages" | "datasets";
+
 export interface ConnectionBarProps {
   state: ConnectionBarState;
   detail: string; // „Dane z 14:05”
   queued: number;
   syncProgress?: { done: number; total: number };
   trailing?: string; // „Odświeżę sam”
+  /** Default "messages" („Wysyłanie 3 wiadomości”); "datasets" = „Pobieranie danych 2/5” (E02b). */
+  syncKind?: ConnectionBarSyncKind;
+  /** Default true. false = no live region – the screen announces on its own (S02 modal). */
+  announce?: boolean;
   testID?: string;
 }
 
@@ -184,6 +191,8 @@ export interface ButtonProps {
   accessibilityHint?: string;
   /** link only: underlined label (S01). */
   underline?: boolean;
+  /** Toggle that is on (S05 „W planie”): read as „wybrany”; secondary on dark gets the laminate fill. */
+  selected?: boolean;
   onPress: () => void;
 }
 
@@ -383,6 +392,51 @@ export interface CompassArrowProps {
 }
 
 /* ------------------------------------------------------------------ */
+/* S05 · ConcertPass, DistanceGauge, CheckInRange                       */
+/* ------------------------------------------------------------------ */
+
+/** Big pass of the concert card (NowPass look on PassFrame, one TalkBack stop). */
+export interface ConcertPassProps {
+  band: string; // „S1 · Scena Główna · teraz”
+  artist: string;
+  when: string; // „Pt 2.07 · 20:15–21:30”
+  /** 0–1 while the concert is on; null otherwise (no bar). */
+  progress: number | null;
+  remaining: string | null; // „Zostało 68 min”
+  duration: string | null; // „90 min” before the concert
+  serial: string; // „Nº 0702-S2-03”
+  accessibilityLabel: string;
+  testID?: string;
+}
+
+export type DistanceGaugeState = "inRange" | "tooFar" | "locating" | "noPermission";
+
+export interface DistanceGaugeProps {
+  state: DistanceGaugeState;
+  /** Arrow angle relative to the top of the phone (or north without a compass); null = no arrow. */
+  bearingDeg: number | null;
+  distance: string; // „30 m”, „–” without GPS
+  walk: string | null; // „6 min pieszo”
+  /** Throttled label, polite live region. */
+  accessibilityLabel: string;
+  onGuide: () => void;
+  onRetry: () => void;
+  onOpenSettings: () => void;
+  testID?: string;
+}
+
+export interface CheckInRangeProps {
+  title: string; // „Podejdź bliżej · check-in od 50 m”
+  /** Width of the check-in zone on the bar, 0–1. */
+  zone: number;
+  /** Position of the „Ty” marker, 0–1 (clamped to the end). */
+  progress: number;
+  stageLabel: string; // „Scena · 50 m”
+  youLabel: string; // „Ty · 450 m”
+  testID?: string;
+}
+
+/* ------------------------------------------------------------------ */
 /* ConfirmDialog                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -429,11 +483,18 @@ export interface TextFieldProps {
 /* PassFrame – laminate pass shell (C01 NowPass, C08 tent, S01)          */
 /* ------------------------------------------------------------------ */
 
+/** Band colour of the pass: ink (default) or success (S02 / E02c „5/5 zbiorów”). */
+export type PassBandTone = "ink" | "success";
+
 export interface PassFrameProps {
   band: string; // „All access”
   bandTrailing?: string; // „2–4.07.2027”
   /** Band label font: condensed (S01 „ALL ACCESS”) or mono (tent, default). Trailing label is always mono. */
   bandLook?: "condensed" | "mono";
+  /** Ink band with laminate text (default) or success band with dark text (E02c). */
+  bandTone?: PassBandTone;
+  /** Icon before the band label, in the band text colour (E02c: ✓). */
+  bandIcon?: IconName;
   /** One TalkBack stop for the whole pass when set (S01); otherwise children are read. */
   accessibilityLabel?: string;
   children: ReactNode;
@@ -466,6 +527,23 @@ export interface CheckInRowProps {
   meta: string; // „S1 Główna · Pt 20:22”
   /** „0702-S1-03” – drawn as „Nº 0702-S1-03”; absent = hidden. */
   serial?: string;
+  accessibilityLabel: string;
+  testID?: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* C13 · DatasetRow (S02)                                               */
+/* ------------------------------------------------------------------ */
+
+export type DatasetRowState = "missing" | "stale" | "waiting" | "downloading" | "done" | "failed";
+
+export interface DatasetRowProps {
+  name: string; // „Odjazdy”
+  /** „pobrano 28.06, 19:12”; empty = no meta line. */
+  meta: string;
+  state: DatasetRowState;
+  icon: IconName;
+  /** The whole row is one TalkBack stop: „Odjazdy, rozkład 2–4.07, czeka”. */
   accessibilityLabel: string;
   testID?: string;
 }
