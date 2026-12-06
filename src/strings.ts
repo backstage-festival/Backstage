@@ -680,6 +680,103 @@ export const strings = {
     },
   },
 
+  /** S09 · Odznaki (C07 BadgeItem, CheckInRow) */
+  badgesScreen: {
+    /** BadgeCode → name. A soft hyphen (U+00AD) marks the only place where a long name may break (E09 „PRZYGO-TOWANY”). */
+    name: {
+      prepared: "Przygo\u00ADtowany",
+      night_owl: "Nocny marek",
+      all_three_days: "Wszystkie 3 dni",
+      three_stages: "Trzy sceny",
+    },
+    /** Short condition on a not-yet-earned tile (E09) and its TalkBack sentence. */
+    condition: {
+      prepared: "Pobierz przed startem",
+      night_owl: "Check-in po 1:00",
+    },
+    conditionA11y: {
+      prepared: "Pobierz dane festiwalu przed jego startem",
+      night_owl: "Check-in po 1:00",
+    },
+    /** „2/3 sceny”, „1/3 dni” – the unit agrees with the goal. */
+    progress: (done: number, goal: number, unit: string) => `${done}/${goal} ${unit}`,
+    stagesUnit: (goal: number) => plural(goal, "scena", "sceny", "scen"),
+    daysUnit: (goal: number) => plural(goal, "dzień", "dni", "dni"),
+    /** „Pt 19:58” */
+    dayTime: (weekday: string, time: string) => `${weekday} ${time}`,
+    newTag: "Nowe",
+    /** „3 z 6” */
+    counter: (earned: number, total: number) => `${earned} z ${total}`,
+    checkInsHeader: (n: number) => `Koncerty z check-inem · ${n}`,
+    /** S09 meta: „S1 Główna · Pt 20:22” */
+    stageMeta: (stageCode: string, stageName: string, when: string) => `${stageCode} ${stageName} · ${when}`,
+    a11y: {
+      /** Full names, index = Date.getUTCDay(). */
+      weekdays: ["niedziela", "poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota"],
+      /** Genitive month names, index = month − 1. */
+      months: [
+        "stycznia",
+        "lutego",
+        "marca",
+        "kwietnia",
+        "maja",
+        "czerwca",
+        "lipca",
+        "sierpnia",
+        "września",
+        "października",
+        "listopada",
+        "grudnia",
+      ],
+      /** „piątek 19:58” */
+      dayTime: (weekday: string, time: string) => `${weekday} ${time}`,
+      /** „czwartek 1 lipca” */
+      date: (weekday: string, day: number, month: string) => `${weekday} ${day} ${month}`,
+      /** „Pierwszy check-in, zdobyta, piątek 19:58”; no date → „…, zdobyta”. */
+      earned: (name: string, when: string | null) => (when === null ? `${name}, zdobyta` : `${name}, zdobyta, ${when}`),
+      /**
+       * „Nocny marek, niezdobyta. Check-in po 1:00. Postęp: 0 z 1”
+       * „Trzy sceny, niezdobyta. Postęp: 2 z 3 sceny”
+       */
+      notEarned: (name: string, condition: string | null, done: number, goal: number, unit: string | null) =>
+        `${name}, niezdobyta.${condition === null ? "" : ` ${condition}.`} Postęp: ${done} z ${goal}${unit === null ? "" : ` ${unit}`}`,
+      newBadge: (name: string) => `Nowa odznaka: ${name}`,
+      /** The „NOWE” tag is part of the tile label (StatusTag is never read on its own). */
+      withNew: (label: string) => `${label}, nowa`,
+      /** „Odznaki. 3 z 6, Stocznia Sound” – the screen header has accessibilityRole="header", TalkBack adds „nagłówek”. */
+      header: (counter: string, eventName: string | null) =>
+        eventName === null || eventName === "" ? `Odznaki. ${counter}` : `Odznaki. ${counter}, ${eventName}`,
+      /** „Wilga i Fale, Scena 1 Główna, piątek 20:22” */
+      checkIn: (artist: string, stage: string | null, when: string | null) =>
+        [artist, stage, when].filter((part): part is string => part !== null).join(", "),
+      stage: (stageNumber: number, stageName: string) => `Scena ${stageNumber} ${stageName}`,
+    },
+    /** S09 screen */
+    title: "Odznaki",
+    back: "Plan",
+    /** „Check-in to potwierdzenie, że jesteś pod sceną (do 50 m od niej). Działa bez zasięgu.” */
+    definition: (meters: number) =>
+      `Check-in to potwierdzenie, że jesteś pod sceną (do ${meters} m od niej). Działa bez zasięgu.`,
+    empty: {
+      /** „Odznaki · 0 z 6” */
+      eyebrow: (counter: string) => `Odznaki · ${counter}`,
+      title: "Jeszcze bez odznak",
+      body: "Odznaki zdobywasz check-inem pod sceną. Pierwszą dostaniesz za pobranie danych w „Przygotuj się”.",
+      prepare: "Przygotuj się",
+    },
+    error: {
+      eyebrow: "Nie wczytano odznak",
+      title: "Nie udało się wczytać odznak",
+      body: "Odznaki liczą się w telefonie, bez zasięgu. Spróbuj jeszcze raz.",
+      retry: "Ponów",
+    },
+    screenA11y: {
+      back: "Wraca do planu",
+      /** Several badges at once: one announcement, so TalkBack does not cut the earlier ones off. */
+      newBadges: (names: readonly string[]) => `Nowe odznaki: ${names.join(", ")}`,
+    },
+  },
+
   /** S02 · Przygotuj się (E02a–c, E10d). One package download (EventPackageDownloader). */
   prepare: {
     title: "Przygotuj się",

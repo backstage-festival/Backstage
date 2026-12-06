@@ -1,10 +1,12 @@
 import type { Coordinates } from "@/domain/entities/common";
 import { TooFarFromStageError } from "@/domain/errors/TooFarFromStageError";
+import { demoNow } from "@/mocks/demoData";
 import { mockCurrentUserId, mockEvent } from "@/mocks/mockData";
 import {
   failNextWrite,
   MOCK_DELAY_MS,
   MOCK_NEAR_STAGE_M,
+  mockBadgesDeps,
   mockCheckInDeps,
   mockLocationService,
   mockMessageDeps,
@@ -30,6 +32,7 @@ describe("mock store deps (demo wiring)", () => {
   });
 
   afterEach(() => {
+    setMockPosition("gate");
     jest.useRealTimers();
   });
 
@@ -65,6 +68,42 @@ describe("mock store deps (demo wiring)", () => {
     expect(last?.body).toBe("Jestem pod S1");
     expect(last?.id.startsWith("local-")).toBe(false);
     expect(store.getState().messages.length).toBe(before + 1);
+  });
+
+  it("counts a check-in for the badges right away and keeps earnedAt", async () => {
+    // Own user: the in-memory check-ins and badges live for the whole file.
+    const userId = "u-badges-demo";
+    const checkInStore = createCheckInStore(mockCheckInDeps);
+    const threeStages = async () => {
+      const badges = await settle(mockBadgesDeps.getBadges.execute({ userId }));
+      return badges.find((b) => b.code === "three_stages");
+    };
+
+    setMockPosition({ stageId: "s1" });
+    await settle(checkInStore.getState().checkIn(userId, mockEvent.id, "c-biala-goraczka")); // s1
+    expect(await threeStages()).toMatchObject({ progress: 1, earned: false, earnedAt: null });
+
+    setMockPosition({ stageId: "s2" });
+    await settle(checkInStore.getState().checkIn(userId, mockEvent.id, "c-bursztyn-trio")); // s2
+    setMockPosition({ stageId: "s3" });
+    await settle(checkInStore.getState().checkIn(userId, mockEvent.id, "c-sodium-b2b-ostra")); // s3
+    const before = Date.now();
+    const earned = await threeStages();
+    expect(earned).toMatchObject({ progress: 3, earned: true });
+    expect(Date.parse(earned?.earnedAt ?? "")).toBeGreaterThanOrEqual(before);
+
+    jest.advanceTimersByTime(60_000);
+    // Saved in the repository: the next call returns the first earnedAt.
+    expect((await threeStages())?.earnedAt).toBe(earned?.earnedAt);
+  });
+
+  it("seeds two demo check-ins of the mock user (S1, S2) in the past of the demo clock", async () => {
+    const seeded = await settle(mockCheckInDeps.loadCheckIns(mockCurrentUserId));
+
+    expect(seeded.map((c) => c.concertId)).toEqual(["c-biala-goraczka", "c-bursztyn-trio"]);
+    for (const checkIn of seeded) expect(Date.parse(checkIn.createdAt)).toBeLessThanOrEqual(demoNow);
+    const badges = await settle(mockBadgesDeps.getBadges.execute({ userId: mockCurrentUserId }));
+    expect(badges.find((b) => b.code === "three_stages")).toMatchObject({ progress: 2, earned: false });
   });
 });
 
