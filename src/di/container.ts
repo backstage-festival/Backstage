@@ -55,6 +55,8 @@ import { RetryMessageUseCase } from "@/use-cases/RetryMessageUseCase";
 import { SavePlaceUseCase } from "@/use-cases/SavePlaceUseCase";
 import { SyncOutboxUseCase } from "@/use-cases/SyncOutboxUseCase";
 
+import { withWriteSwitch } from "./devSwitches";
+
 // Supabase is created on the first call, not on import: a missing .env or
 // no network must not stop the offline app from starting.
 const messageGateway: IMessageGateway = {
@@ -89,14 +91,17 @@ interface Services {
   readonly messageGateway: IMessageGateway;
   readonly packageDownloader: EventPackageDownloader;
 }
-
+// withWriteSwitch: the demo switch (devSwitches.ts) can fail the next user write.
 const repositories: Repositories = {
   event: new SqliteEventRepository(),
-  schedule: new SqliteScheduleRepository(),
-  checkIn: new SqliteCheckInRepository(),
-  outbox: new SqliteOutboxRepository(),
+  schedule: withWriteSwitch(new SqliteScheduleRepository(), ["add", "remove"]),
+  checkIn: withWriteSwitch(new SqliteCheckInRepository(), ["save"]),
+  outbox: withWriteSwitch(new SqliteOutboxRepository(), ["enqueue"]),
   user: new SqliteUserRepository(),
-  savedPlace: new SqliteSavedPlaceRepository(),
+  savedPlace: withWriteSwitch(new SqliteSavedPlaceRepository(), [
+    "save",
+    "remove",
+  ]),
   transit: new SqliteTransitRepository(),
   badge: new SqliteBadgeRepository(),
   weather: new SqliteWeatherRepository(),

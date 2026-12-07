@@ -20,6 +20,7 @@ import type { SettingsStoreDeps } from "@/store/settingsStore";
 import type { TransitStoreDeps } from "@/store/transitStore";
 
 import { container } from "./container";
+import { withWriteSwitch } from "./devSwitches";
 import { settingsStorage } from "./settingsStorage";
 
 const { repositories, services, useCases } = container;
@@ -126,7 +127,10 @@ export const placesDeps: PlacesStoreDeps = {
   renamePlace: (place) => repositories.savedPlace.save(place),
 };
 
-export const settingsDeps: SettingsStoreDeps = settingsStorage;
+export const settingsDeps: SettingsStoreDeps = withWriteSwitch(
+  settingsStorage,
+  ["saveSetting"],
+);
 
 export const dataPackDeps: DataPackStoreDeps = {
   loadPackageInfo: async (eventId) =>
