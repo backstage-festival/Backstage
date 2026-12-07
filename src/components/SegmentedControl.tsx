@@ -93,6 +93,8 @@ function SegmentBase<T extends string>({ option, selected, single, tab, look, th
         visible={focus.focused}
         radius={look === "dayTabs" || look === "stageToggles" ? radius.button : 0}
         placement={look === "dayTabs" ? "outside" : "inside"}
+        // Inside rings lie on the segment fill: laminate when selected (dayTabs ring outside, on the background).
+        surface={selected && look !== "dayTabs" ? "laminate" : "dark"}
       />
     </Pressable>
   );

@@ -68,8 +68,24 @@ export function focusRingLayers(
   }
 }
 
-export const focusRingColor = (layer: FocusRingLayer, colors: Pick<ColorTokens, "focus" | "focusHalo">): string =>
-  layer.key === "ring" ? colors.focus : colors.focusHalo;
+/**
+ * What the ring is drawn on. "inside" rings lie on the element's own fill: a
+ * selected segment or a bare icon button on a pass is laminate, where the light
+ * colors.focus (= laminate in default / HC) disappears.
+ */
+export type FocusRingSurface = "dark" | "laminate";
+
+/** Ring stroke: ink on laminate (textOnLaminate / laminate, H01), colors.focus elsewhere. */
+export const focusRingStroke = (
+  surface: FocusRingSurface,
+  colors: Pick<ColorTokens, "focus" | "textOnLaminate">,
+): string => (surface === "laminate" ? colors.textOnLaminate : colors.focus);
+
+export const focusRingColor = (
+  layer: FocusRingLayer,
+  colors: Pick<ColorTokens, "focus" | "focusHalo" | "textOnLaminate">,
+  surface: FocusRingSurface = "dark",
+): string => (layer.key === "ring" ? focusRingStroke(surface, colors) : colors.focusHalo);
 
 /* ------------------------------------------------------------------ */
 /* Text fields (S01 / E01, S06 Composer)                                */

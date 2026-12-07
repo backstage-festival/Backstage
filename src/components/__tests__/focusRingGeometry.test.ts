@@ -1,7 +1,7 @@
 import { strings } from "@/strings";
 import { radius, themes } from "@/theme/theme";
 
-import { FIELD_ERROR_BORDER, fieldFrame, focusRingColor, focusRingLayers } from "../focusRingGeometry";
+import { FIELD_ERROR_BORDER, fieldFrame, focusRingColor, focusRingLayers, focusRingStroke } from "../focusRingGeometry";
 
 const tokens = themes.default.borderWidth;
 
@@ -72,5 +72,27 @@ describe("TalkBack labels (C09, C10)", () => {
 
   it("reads the tab position without the role word (TalkBack adds it for role tab)", () => {
     expect(strings.tabs.tab("Ekipa", 3, 5)).toBe("Ekipa, 3 z 5");
+  });
+});
+
+describe("focusRingStroke (ring colour by the surface under it)", () => {
+  it.each(["default", "highContrast", "colorVision"] as const)("%s: ink on laminate, colors.focus elsewhere", (name) => {
+    const c = themes[name].colors;
+    expect(focusRingStroke("laminate", c)).toBe(c.textOnLaminate);
+    expect(focusRingStroke("dark", c)).toBe(c.focus);
+  });
+
+  it("colours only the ring – the halo stays focusHalo", () => {
+    const c = themes.default.colors;
+    const [ring] = focusRingLayers(tokens, 0, "inside");
+    const [halo] = focusRingLayers(tokens, radius.button, "outside");
+    expect(ring && focusRingColor(ring, c, "laminate")).toBe(c.textOnLaminate);
+    expect(halo && focusRingColor(halo, c, "laminate")).toBe(c.focusHalo);
+  });
+
+  it("defaults to the dark surface", () => {
+    const c = themes.default.colors;
+    const [ring] = focusRingLayers(tokens, 0, "inside");
+    expect(ring && focusRingColor(ring, c)).toBe(c.focus);
   });
 });

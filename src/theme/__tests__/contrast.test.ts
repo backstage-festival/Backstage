@@ -63,6 +63,16 @@ describe("CheckInRange „Ty” marker (graphic 3:1)", () => {
   });
 });
 
+describe("FocusRing ring on its surface (graphic 3:1)", () => {
+  it.each(THEME_NAMES)("%s: focus on the background, textOnLaminate on a laminate segment", (name) => {
+    const c = themes[name].colors;
+    expect(contrastRatio(c.focus, c.background)).toBeGreaterThanOrEqual(CONTRAST_THRESHOLD.graphic);
+    expect(contrastRatio(c.textOnLaminate, c.laminate)).toBeGreaterThanOrEqual(CONTRAST_THRESHOLD.graphic);
+    // Why not focus on laminate: in default / HC they are the same colour.
+    expect(contrastRatio(c.focus, c.laminate)).toBeLessThan(CONTRAST_THRESHOLD.graphic);
+  });
+});
+
 describe("H01 allowed pairs", () => {
   const cases = THEME_NAMES.flatMap((name) =>
     ALLOWED_PAIRS.filter((pair) => pair.themes === undefined || pair.themes.includes(name)).map(

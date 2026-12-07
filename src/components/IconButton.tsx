@@ -116,7 +116,11 @@ export function IconButton({
             <Icon name={icon} size={size.icon} color={colors.foreground} />
           </Animated.View>
           {/* bare: the 48 dp box spills into clipped edges (C08 ⋯ in the pass), so the ring stays inside it. */}
-          <FocusRing visible={focus.focused} placement={bare ? "inside" : "outside"} />
+          <FocusRing
+            visible={focus.focused}
+            placement={bare ? "inside" : "outside"}
+            surface={bare && surface === "laminate" ? "laminate" : "dark"}
+          />
         </>
       )}
     </Pressable>
