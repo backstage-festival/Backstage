@@ -19,6 +19,15 @@ interface RadioRowProps<T extends string> {
   onPress: (value: T) => void;
 }
 
+/**
+ * Radio mark frame. H01: border (3:1) is allowed on background / surface only –
+ * on a pressed row (surfaceRaised) it drops to 2,9:1, so it turns textSecondary there.
+ */
+export function radioMarkColor(colors: Pick<Theme["colors"], "textPrimary" | "textSecondary" | "border">, checked: boolean, pressed: boolean): string {
+  if (checked) return colors.textPrimary;
+  return pressed ? colors.textSecondary : colors.border;
+}
+
 function RadioRowBase<T extends string>({ option, checked, theme, level, onPress }: RadioRowProps<T>) {
   const c = theme.colors;
   const handlePress = useCallback(() => onPress(option.value), [onPress, option.value]);
@@ -38,26 +47,30 @@ function RadioRowBase<T extends string>({ option, checked, theme, level, onPress
         pressed ? { backgroundColor: c.surfaceRaised } : null,
       ]}
     >
-      <View
-        style={[
-          styles.mark,
-          // E11: the checked mark is light, not accent (one accent per screen).
-          { borderColor: checked ? c.textPrimary : c.border, borderWidth: theme.borderWidth.icon },
-        ]}
-      >
-        {checked ? <View style={[styles.dot, { backgroundColor: c.textPrimary }]} /> : null}
-      </View>
-      <View style={styles.text}>
-        <Text allowFontScaling={false} style={[textStyle("settingTitle", level), { color: c.textPrimary }]}>
-          {option.label}
-        </Text>
-        {option.description ? (
-          <Text allowFontScaling={false} style={[textStyle("bodyS", level), { color: c.textSecondary }]}>
-            {option.description}
-          </Text>
-        ) : null}
-      </View>
-      <FocusRing visible={focus.focused} radius={0} placement="list" />
+      {({ pressed }) => (
+        <>
+          <View
+            style={[
+              styles.mark,
+              // E11: the checked mark is light, not accent (one accent per screen).
+              { borderColor: radioMarkColor(c, checked, pressed), borderWidth: theme.borderWidth.icon },
+            ]}
+          >
+            {checked ? <View style={[styles.dot, { backgroundColor: c.textPrimary }]} /> : null}
+          </View>
+          <View style={styles.text}>
+            <Text allowFontScaling={false} style={[textStyle("settingTitle", level), { color: c.textPrimary }]}>
+              {option.label}
+            </Text>
+            {option.description ? (
+              <Text allowFontScaling={false} style={[textStyle("bodyS", level), { color: c.textSecondary }]}>
+                {option.description}
+              </Text>
+            ) : null}
+          </View>
+          <FocusRing visible={focus.focused} radius={0} placement="list" />
+        </>
+      )}
     </Pressable>
   );
 }

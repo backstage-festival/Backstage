@@ -38,11 +38,20 @@ export function stageNumber(stage: StageId): number {
   return stage === "s1" ? 1 : stage === "s2" ? 2 : 3;
 }
 
+/**
+ * Frame of a played row's stage code. H01: border (3:1) only on background /
+ * surface – on the pressed row (surfaceRaised, 2,9:1) it turns textSecondary.
+ */
+export function playedCodeBorder(colors: Pick<Theme["colors"], "textSecondary" | "border">, pressed: boolean): string {
+  return pressed ? colors.textSecondary : colors.border;
+}
+
 function StageRow({
   stage,
   stageName,
   played,
   inPlan,
+  pressed,
   theme,
   level,
 }: {
@@ -50,6 +59,8 @@ function StageRow({
   stageName: string;
   played: boolean;
   inPlan: boolean;
+  /** The row is pressed (surfaceRaised behind the code). */
+  pressed: boolean;
   theme: Theme;
   level: TextLevel;
 }) {
@@ -60,7 +71,7 @@ function StageRow({
         style={[
           styles.code,
           played
-            ? { borderColor: c.border, borderWidth: theme.borderWidth.hairline }
+            ? { borderColor: playedCodeBorder(c, pressed), borderWidth: theme.borderWidth.hairline }
             : { backgroundColor: c.laminate },
         ]}
       >
@@ -238,7 +249,7 @@ function PerformanceCardBase({
               >
                 {artist}
               </Text>
-              <StageRow stage={stage} stageName={stageName} played={played} inPlan={inPlan} theme={theme} level={level} />
+              <StageRow stage={stage} stageName={stageName} played={played} inPlan={inPlan} pressed={pressed} theme={theme} level={level} />
               {statusTag}
             </View>
             {/* Row in a list: outside left / right, inside top / bottom (next row, separator). */}
@@ -273,10 +284,15 @@ function PerformanceCardBase({
             <Text allowFontScaling={false} style={[textStyle("data", level), { color: artistColor }]}>
               {strings.plan.timeRange(start, end)}
             </Text>
-            <Text allowFontScaling={false} numberOfLines={2} style={[textStyle("cardName", level), { color: artistColor }]}>
+            {/* 150 %: two lines (C01); 200 %: the row grows with the name, nothing is cut (E04-Plan-200). */}
+            <Text
+              allowFontScaling={false}
+              {...(level === 1 ? { numberOfLines: 2 } : null)}
+              style={[textStyle("cardName", level), { color: artistColor }]}
+            >
               {artist}
             </Text>
-            <StageRow stage={stage} stageName={stageName} played={played} inPlan={inPlan} theme={theme} level={level} />
+            <StageRow stage={stage} stageName={stageName} played={played} inPlan={inPlan} pressed={pressed} theme={theme} level={level} />
             {statusTag}
             <FocusRing visible={focus.focused} radius={0} placement="list" />
           </Pressable>
