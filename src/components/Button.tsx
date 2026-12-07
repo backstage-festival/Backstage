@@ -9,6 +9,7 @@ import type { ButtonProps, ButtonSurface, ButtonVariant } from "@/types/componen
 import { useFocusRing } from "@/hooks/useFocusRing";
 
 import { FocusRing } from "./FocusRing";
+import { inertPressableProps, useInert } from "./inert";
 import { Icon } from "./Icon";
 import { usePressScale } from "./motion";
 
@@ -157,6 +158,7 @@ export function Button({
   const { theme, level } = useTheme();
   const { scale, onPressIn, onPressOut } = usePressScale();
   const focus = useFocusRing();
+  const inert = useInert();
   const colors = buttonColors(theme, variant, surface, disabled, selected === true);
   const iconName = icon ?? (variant === "destructive" ? "close" : undefined);
   const fill = width === "fill";
@@ -179,6 +181,7 @@ export function Button({
         accessibilityLabel={accessibilityLabel ?? label}
         accessibilityHint={disabled ? (disabledReason ?? accessibilityHint) : accessibilityHint}
         accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}
+        {...inertPressableProps(inert)}
         {...(link ? { hitSlop: linkHitSlop(Number(labelStyle.lineHeight)) } : null)}
       >
         {({ pressed }) => (

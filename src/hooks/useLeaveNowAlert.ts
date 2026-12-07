@@ -5,6 +5,8 @@ import { selectIsPlanned, useScheduleStore, useSettingsStore } from "@/store";
 import { strings } from "@/strings";
 import type { LeaveNowAlertProps } from "@/types/components";
 
+import { leaveNowTextLabel } from "./leaveNowText";
+
 export type LeaveNowAlertData = Omit<LeaveNowAlertProps, "onGuide" | "onSnooze" | "onMute" | "testID">;
 
 const MINUTE_MS = 60_000;
@@ -50,6 +52,14 @@ export function leaveNowAlertData(
     eyebrow: strings.leaveNow.eyebrow(minutes, stageName),
     meta: strings.leaveNow.meta(artist, formatTime(startsAt), ALERT_DISTANCE_M),
     announcement: strings.leaveNow.a11y.announce(artist, stageName, minutes, ALERT_DISTANCE_M),
+    textLabel: leaveNowTextLabel({
+      minutes,
+      stageName,
+      artist,
+      time: formatTime(startsAt),
+      distanceM: ALERT_DISTANCE_M,
+      mode: settings.mode,
+    }),
     mode: settings.mode,
     snoozeMinutes: settings.snoozeMinutes,
     // C02: „Za 5 min” is disabled with less than 5 min left – generalised to the S10 snooze length.

@@ -112,6 +112,8 @@ export type ConnectionBarSyncKind = "messages" | "datasets";
 export interface ConnectionBarProps {
   state: ConnectionBarState;
   detail: string; // „Dane z 14:05”
+  /** 200 %: shorter detail for the one-line bar („14:05”); default `detail`. */
+  compactDetail?: string;
   queued: number;
   syncProgress?: { done: number; total: number };
   trailing?: string; // „Odświeżę sam”
@@ -310,6 +312,8 @@ export interface LeaveNowAlertProps {
   meta: string; // „Wilga i Fale · 20:15 · 450 m”
   /** Read once when the alert appears (C02 „ogłoszenie”). */
   announcement: string;
+  /** The texts as one TalkBack stop (eyebrow → title → meta, full sentences; leaveNowTextLabel). */
+  textLabel: string;
   mode: LeaveNowAlertMode;
   snoozeMinutes: 5 | 10 | 15;
   canSnooze: boolean;

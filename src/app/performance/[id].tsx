@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { A11Y_GROUP } from "@/components/a11yGroup";
 import { Button } from "@/components/Button";
 import { CheckInRange } from "@/components/CheckInRange";
 import { ConcertPass } from "@/components/ConcertPass";
@@ -101,7 +102,7 @@ export default function ConcertScreen() {
 
         {/* 3 · Conflict (only when not in the plan) */}
         {conflict ? (
-          <View accessible accessibilityLabel={conflict.accessibilityLabel}>
+          <View {...A11Y_GROUP} accessibilityLabel={conflict.accessibilityLabel}>
             <StatusTag label={conflict.label} tone="warning" fill="solid" />
           </View>
         ) : null}
@@ -123,14 +124,14 @@ export default function ConcertScreen() {
             onPress={plan.toggle}
           />
           {plan.note ? (
-            <View accessible accessibilityLabel={plan.note.accessibilityLabel}>
+            <View {...A11Y_GROUP} accessibilityLabel={plan.note.accessibilityLabel}>
               <StatusTag label={plan.note.label} tone="error" fill="outline" />
             </View>
           ) : null}
 
           {/* 6 · Check-in */}
           {status.kind === "checkedIn" ? (
-            <View accessible accessibilityLabel={t.a11y.checkedIn} accessibilityLiveRegion="polite">
+            <View {...A11Y_GROUP} accessibilityLabel={t.a11y.checkedIn} accessibilityLiveRegion="polite">
               <StatusTag label={t.checkedIn} tone="success" icon="inPlan" fill="solid" />
             </View>
           ) : (
@@ -148,7 +149,7 @@ export default function ConcertScreen() {
           )}
           {checkIn.range ? <CheckInRange {...checkIn.range} /> : null}
           {checkIn.error ? (
-            <View accessible accessibilityLabel={checkIn.error.accessibilityLabel} accessibilityLiveRegion="polite">
+            <View {...A11Y_GROUP} accessibilityLabel={checkIn.error.accessibilityLabel} accessibilityLiveRegion="polite">
               <StatusTag label={checkIn.error.label} tone="error" fill="outline" />
             </View>
           ) : null}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, Vibration, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { useFocusRing } from "@/hooks/useFocusRing";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -9,9 +10,11 @@ import type { LeaveNowAlertProps } from "@/types/components";
 
 import { Button } from "./Button";
 import { FocusRing } from "./FocusRing";
+import { inertPressableProps, useInert } from "./inert";
 import { Icon } from "./Icon";
 import { usePulse, useReduceMotion } from "./motion";
 import { LEAVE_NOW_VIBRATION_PATTERN, shouldVibrateOnAppear } from "./motionRules";
+import { snoozeLabel } from "./snoozeLabel";
 
 /** C02 padding 6 · 6 · 12 · 38 (left leaves room for the slot); 200 %: 14 · 12 · 14 · 38. */
 const PAD = { top: 6, right: 6, bottom: 12, left: 38 } as const;
@@ -53,6 +56,7 @@ function AlertAction({
   const c = theme.colors;
   const color = disabled ? c.accentPressed : c.textOnAccent;
   const focus = useFocusRing();
+  const inert = useInert();
   return (
     <Pressable
       onPress={onPress}
@@ -63,6 +67,7 @@ function AlertAction({
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={hint}
       accessibilityState={{ disabled }}
+      {...inertPressableProps(inert)}
       style={[
         styles.action,
         { minHeight: size.button[level], borderColor: color },
@@ -95,6 +100,7 @@ export function LeaveNowAlert({
   eyebrow,
   meta,
   announcement,
+  textLabel,
   mode,
   snoozeMinutes,
   canSnooze,
@@ -141,7 +147,7 @@ export function LeaveNowAlert({
       <View
         testID={testID}
         style={[styles.muted, { borderColor: c.border, borderWidth: theme.borderWidth.offline }]}
-        accessible
+        {...A11Y_GROUP}
         accessibilityLabel={strings.leaveNow.muted}
       >
         <Icon name="bellOff" size={size.iconSmall} color={c.textSecondary} />
@@ -154,7 +160,10 @@ export function LeaveNowAlert({
 
   const pad = level === 2 ? PAD_XL : PAD;
   const wide = level > 0;
-  const snoozeLabel = wide ? strings.leaveNow.snoozeLong(snoozeMinutes) : strings.leaveNow.snooze(snoozeMinutes);
+  /** 100 %: „Wycisz” is the bell in the top-right corner; 150 / 200 % it is a button in the column. */
+  const bell = !wide && !preview;
+  // 200 %: „Za N min” – the full label does not fit 360 dp (snoozeLabel.ts); TalkBack reads it in full.
+  const snoozeText = snoozeLabel(level, snoozeMinutes);
   const snoozeHint = canSnooze ? strings.leaveNow.a11y.snoozeHint : strings.leaveNow.a11y.snoozeDisabled;
 
   const card = (
@@ -174,40 +183,48 @@ export function LeaveNowAlert({
     >
       <View style={[styles.slot, { backgroundColor: c.textOnAccent }]} />
 
-      <View style={styles.topRow}>
-        <Text allowFontScaling={false} style={[textStyle("eyebrow", level), styles.shrink, { color: c.textOnAccent }]}>
-          {eyebrow}
-        </Text>
-        {wide || preview ? null : (
-          <Pressable
-            onPress={onMute}
-            onFocus={muteFocus.onFocus}
-            onBlur={muteFocus.onBlur}
-            accessibilityRole="button"
-            accessibilityLabel={strings.leaveNow.a11y.mute}
-            accessibilityHint={strings.leaveNow.a11y.muteHint}
-            style={styles.muteIcon}
-          >
-            <Icon name="bellOff" size={size.icon} color={c.textOnAccent} />
-            <FocusRing visible={muteFocus.focused} />
-          </Pressable>
-        )}
-      </View>
-
-      {mode === "vibrationOnly" ? (
-        <View style={[styles.tag, { borderColor: c.textOnAccent }]}>
-          <Text allowFontScaling={false} style={[textStyle("tag", level), { color: c.textOnAccent }]}>
-            {strings.leaveNow.vibrationOnly}
+      {/*
+        C02 texts as one TalkBack stop: eyebrow → tag → title → meta in full sentences; the buttons
+        follow. The eyebrow is inside, so touching it reads the group too; the bell sits over the
+        group's top-right corner (absolute, drawn later, so a touch there hits the bell).
+      */}
+      <View {...A11Y_GROUP} accessibilityLabel={textLabel} style={styles.texts}>
+        {/* With the bell: the old top row – 48 high, the eyebrow stops 8 dp before the bell. */}
+        <View style={bell ? styles.eyebrowBesideBell : null}>
+          <Text allowFontScaling={false} style={[textStyle("eyebrow", level), { color: c.textOnAccent }]}>
+            {eyebrow}
           </Text>
         </View>
-      ) : null}
+        {mode === "vibrationOnly" ? (
+          <View style={[styles.tag, { borderColor: c.textOnAccent }]}>
+            <Text allowFontScaling={false} style={[textStyle("tag", level), { color: c.textOnAccent }]}>
+              {strings.leaveNow.vibrationOnly}
+            </Text>
+          </View>
+        ) : null}
 
-      <Text allowFontScaling={false} accessibilityRole="header" style={[textStyle("alertTitle", level), { color: c.textOnAccent }]}>
-        {strings.leaveNow.title}
-      </Text>
-      <Text allowFontScaling={false} style={[textStyle("alertMeta", level), { color: c.textOnAccent }]}>
-        {meta}
-      </Text>
+        <Text allowFontScaling={false} style={[textStyle("alertTitle", level), { color: c.textOnAccent }]}>
+          {strings.leaveNow.title}
+        </Text>
+        <Text allowFontScaling={false} style={[textStyle("alertMeta", level), { color: c.textOnAccent }]}>
+          {meta}
+        </Text>
+      </View>
+
+      {bell ? (
+        <Pressable
+          onPress={onMute}
+          onFocus={muteFocus.onFocus}
+          onBlur={muteFocus.onBlur}
+          accessibilityRole="button"
+          accessibilityLabel={strings.leaveNow.a11y.mute}
+          accessibilityHint={strings.leaveNow.a11y.muteHint}
+          style={[styles.muteIcon, { top: pad.top, right: pad.right }]}
+        >
+          <Icon name="bellOff" size={size.icon} color={c.textOnAccent} />
+          <FocusRing visible={muteFocus.focused} />
+        </Pressable>
+      ) : null}
 
       {/*
         Level 0: side by side while both labels fit, otherwise „Za n min” wraps
@@ -229,7 +246,7 @@ export function LeaveNowAlert({
           />
         </View>
         <AlertAction
-          label={snoozeLabel}
+          label={snoozeText}
           accessibilityLabel={strings.leaveNow.a11y.snooze(snoozeMinutes)}
           hint={snoozeHint}
           disabled={!canSnooze}
@@ -279,6 +296,8 @@ const styles = StyleSheet.create({
   frameOuter: { borderWidth: FRAME, borderRadius: radius.pass + FRAME * 2 },
   frameInner: { borderWidth: FRAME, borderRadius: radius.pass + FRAME },
   card: { borderRadius: radius.pass, gap: CONTENT_GAP },
+  /** Same gap as the card, so grouping the texts does not move them. */
+  texts: { gap: CONTENT_GAP },
   slot: {
     position: "absolute",
     left: SLOT.left,
@@ -287,8 +306,14 @@ const styles = StyleSheet.create({
     height: SLOT.height,
     borderRadius: radius.round,
   },
-  topRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: spacing.s2 },
-  muteIcon: { width: size.touchMin, height: size.touchMin, alignItems: "center", justifyContent: "center" },
+  eyebrowBesideBell: { minHeight: size.touchMin, paddingRight: size.touchMin + spacing.s2 },
+  muteIcon: {
+    position: "absolute",
+    width: size.touchMin,
+    height: size.touchMin,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   shrink: { flexShrink: 1 },
   tag: {
     alignSelf: "flex-start",

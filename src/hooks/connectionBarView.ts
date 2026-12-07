@@ -32,18 +32,24 @@ export function toConnectionBarProps(source: ConnectionBarSource): ConnectionBar
   const time = downloadedAt === null ? null : formatTime(downloadedAt);
 
   let detail: string;
-  if (state === "noData" || time === null) detail = strings.connection.noData;
-  else if (state === "offline") detail = strings.connection.dataFrom(time);
-  else detail = strings.connection.syncedAt(time);
+  let compactDetail: string;
+  if (state === "noData" || time === null) {
+    detail = strings.connection.noData;
+    compactDetail = strings.connection.compact.noData;
+  } else {
+    detail = state === "offline" ? strings.connection.dataFrom(time) : strings.connection.syncedAt(time);
+    compactDetail = time;
+  }
 
   if (state === "syncing" && datasetProgress !== null) {
     return {
       state,
       detail,
+      compactDetail,
       queued,
       syncKind: "datasets",
       syncProgress: { done: datasetProgress.done, total: datasetProgress.total },
     };
   }
-  return { state, detail, queued };
+  return { state, detail, compactDetail, queued };
 }

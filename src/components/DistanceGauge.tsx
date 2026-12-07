@@ -1,5 +1,6 @@
 import { Animated, StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle } from "@/theme/theme";
@@ -46,7 +47,7 @@ export function DistanceGauge({
       style={[styles.block, { borderColor: c.divider, borderTopWidth: theme.borderWidth.hairline, borderBottomWidth: theme.borderWidth.hairline }]}
     >
       <View style={[styles.row, stacked ? styles.rowStacked : null]}>
-        <View accessible accessibilityLabel={accessibilityLabel} accessibilityLiveRegion="polite" style={styles.reading}>
+        <View {...A11Y_GROUP} accessibilityLabel={accessibilityLabel} accessibilityLiveRegion="polite" style={styles.reading}>
           <View
             style={[
               styles.ring,

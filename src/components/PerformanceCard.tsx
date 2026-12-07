@@ -8,6 +8,7 @@ import { radius, size, spacing, textStyle, type TextLevel, type Theme } from "@/
 import type { PerformanceCardProps, StageId } from "@/types/components";
 
 import { FocusRing } from "./FocusRing";
+import { inertPressableProps, useInert } from "./inert";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { usePressScale } from "./motion";
@@ -178,6 +179,7 @@ function PerformanceCardBase({
   const n = stageNumber(stage);
 
   const focus = useFocusRing();
+  const inert = useInert();
   const handlePress = useCallback(() => onPress(id), [onPress, id]);
   const handleToggle = useCallback(() => onTogglePlan(id), [onTogglePlan, id]);
   const handlePressIn = useCallback(() => {
@@ -232,6 +234,7 @@ function PerformanceCardBase({
             accessibilityRole="button"
             accessibilityLabel={rowLabel}
             accessibilityHint={strings.plan.a11y.cardHint}
+            {...inertPressableProps(inert)}
           >
             <View style={styles.timeColumn}>
               <Text allowFontScaling={false} style={[textStyle("data", level), { color: artistColor }]}>
@@ -280,6 +283,7 @@ function PerformanceCardBase({
             accessibilityRole="button"
             accessibilityLabel={rowLabel}
             accessibilityHint={strings.plan.a11y.cardHint}
+            {...inertPressableProps(inert)}
           >
             <Text allowFontScaling={false} style={[textStyle("data", level), { color: artistColor }]}>
               {strings.plan.timeRange(start, end)}

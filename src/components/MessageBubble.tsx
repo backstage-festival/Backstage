@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef } from "react";
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { useFocusRing } from "@/hooks/useFocusRing";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -212,7 +213,7 @@ function MessageBubbleBase({
 
   return (
     <View testID={testID} style={[styles.container, own ? styles.own : styles.crew]}>
-      <View accessible accessibilityLabel={a11yLabel} style={[styles.group, own ? styles.own : styles.crew]}>
+      <View {...A11Y_GROUP} accessibilityLabel={a11yLabel} style={[styles.group, own ? styles.own : styles.crew]}>
         {!own && senderName ? (
           <Text allowFontScaling={false} style={[textStyle("label", level), { color: c.textSecondary }]}>
             {senderName}

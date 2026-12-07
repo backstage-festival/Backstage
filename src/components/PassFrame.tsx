@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle } from "@/theme/theme";
 import type { PassFrameProps } from "@/types/components";
@@ -47,7 +48,7 @@ export function PassFrame({
   return (
     <View
       testID={testID}
-      accessible={single}
+      {...(single ? A11Y_GROUP : null)}
       {...(single ? { accessibilityLabel } : null)}
       style={[styles.pass, { backgroundColor: c.laminate }]}
     >

@@ -1,6 +1,7 @@
 import { memo, useCallback } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { useFocusRing } from "@/hooks/useFocusRing";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -92,7 +93,7 @@ function NowPassBase({
             </Text>
           </View>
           <View
-            accessible
+            {...A11Y_GROUP}
             accessibilityRole="progressbar"
             accessibilityLabel={strings.plan.a11y.progress(percent)}
             accessibilityValue={{ min: 0, max: 100, now: percent }}

@@ -108,6 +108,11 @@ export const strings = {
     sending: (n: number) => `Wysyłanie ${n} ${messagesWord(n)}`,
     progress: (done: number, total: number) => `${done}/${total}`,
     refreshSelf: "Odświeżę sam",
+    /** 200 %: one line in the 56 dp bar; the accessibilityLabel keeps the full sentence. */
+    compact: {
+      sending: "Wysyłanie",
+      noData: "Brak danych",
+    },
     a11y: {
       /** „1 wiadomość czeka na wysłanie.” / „3 wiadomości czekają na wysłanie.” */
       queued: (n: number) =>
@@ -299,6 +304,17 @@ export const strings = {
       snoozeDisabled: "Za mało czasu, żeby odłożyć alert",
       mute: "Wycisz alerty wyjścia",
       muteHint: "Alerty będą widoczne tylko w planie, bez dźwięku i wibracji",
+      /** Alert texts as one stop, in the C02 order: nadtytuł → (tag) → tytuł → szczegóły. */
+      text: {
+        /** „Za 12 minut, scena Główna.” */
+        eyebrow: (minutes: number, stageName: string) =>
+          `Za ${minutes} ${plural(minutes, "minutę", "minuty", "minut")}, scena ${stageName}.`,
+        vibrationOnly: "Tylko wibracja.",
+        title: "Wyjdź teraz.",
+        /** „Wilga i Fale, początek o 20:15, 450 metrów stąd.” */
+        meta: (artist: string, time: string, distanceM: number) =>
+          `${artist}, początek o ${time}, ${distanceM} ${plural(distanceM, "metr", "metry", "metrów")} stąd.`,
+      },
     },
   },
 

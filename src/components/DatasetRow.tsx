@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { size, spacing, textStyle, type Theme } from "@/theme/theme";
@@ -74,7 +75,7 @@ function DatasetRowView({ name, meta, state, icon, accessibilityLabel, testID }:
   return (
     <View
       testID={testID}
-      accessible
+      {...A11Y_GROUP}
       accessibilityLabel={accessibilityLabel}
       style={[styles.row, { borderBottomColor: colors.divider, borderBottomWidth: theme.borderWidth.hairline }]}
     >

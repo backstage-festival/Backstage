@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, spacing, textStyle, type TextLevel, type Theme } from "@/theme/theme";
@@ -106,7 +107,7 @@ function DepartureRowBase(props: DepartureRowViewProps) {
   if (level > 0) {
     // 150 / 200 %: line + minutes + time in a row, direction and state below.
     return (
-      <View accessible accessibilityLabel={departureA11yLabel(props)} style={[styles.stacked, separator]}>
+      <View {...A11Y_GROUP} accessibilityLabel={departureA11yLabel(props)} style={[styles.stacked, separator]}>
         <View style={styles.inlineWide}>
           <LineChip line={line} missed={missed} theme={theme} level={level} />
           <Text allowFontScaling={false} style={[textStyle("dataL", level), { color: primary }]}>
@@ -125,7 +126,7 @@ function DepartureRowBase(props: DepartureRowViewProps) {
   }
 
   return (
-    <View accessible accessibilityLabel={departureA11yLabel(props)} style={[styles.row, separator]}>
+    <View {...A11Y_GROUP} accessibilityLabel={departureA11yLabel(props)} style={[styles.row, separator]}>
       <LineChip line={line} missed={missed} theme={theme} level={level} />
       <View style={styles.middle}>
         <Text allowFontScaling={false} numberOfLines={1} style={[textStyle("bodyStrong", level), { color: primary }]}>

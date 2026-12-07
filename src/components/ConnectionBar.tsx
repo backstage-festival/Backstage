@@ -1,11 +1,13 @@
 import { useEffect, useRef } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { motion, size, spacing, textStyle } from "@/theme/theme";
 import type { ConnectionBarProps, IconName } from "@/types/components";
 
+import { connectionBarText } from "./connectionBarText";
 import { Icon } from "./Icon";
 import { useReduceMotion, useSpin } from "./motion";
 
@@ -42,6 +44,7 @@ function useProgress(ratio: number, reduceMotion: boolean) {
 export function ConnectionBar({
   state,
   detail,
+  compactDetail,
   queued,
   syncProgress,
   trailing,
@@ -69,10 +72,15 @@ export function ConnectionBar({
   const iconColor = syncing ? c.textOnLaminate : c.offline;
 
   const stateWord = online ? strings.connection.online : strings.connection.offline;
-  const right = syncing ? strings.connection.progress(done, total) : trailing;
   const showQueue = !syncing && queued > 0;
   const datasets = syncKind === "datasets";
-  const syncLabel = datasets ? strings.dataPack.bar.downloading : strings.connection.sending(total);
+  // 200 %: one line, so the bar stays 56 high (K); TalkBack reads the full a11yLabel below.
+  const compact = level === 2;
+  const text = connectionBarText(
+    { state, detail, compactDetail, queued, done, total, trailing, syncKind },
+    compact,
+  );
+  const oneLine = compact ? ({ numberOfLines: 1, ellipsizeMode: "tail" } as const) : null;
 
   let a11yLabel: string;
   if (syncing) {
@@ -93,7 +101,7 @@ export function ConnectionBar({
   return (
     <View
       testID={testID}
-      accessible
+      {...A11Y_GROUP}
       accessibilityRole="text"
       accessibilityLabel={a11yLabel}
       accessibilityLiveRegion={announce ? "polite" : "none"}
@@ -107,28 +115,37 @@ export function ConnectionBar({
         <Icon name={icon} size={size.iconSmall} color={iconColor} />
       </Animated.View>
 
-      <Text allowFontScaling={false} style={[styles.shrink, textStyle("barLabel", level), { color: labelColor }]}>
-        {syncing ? syncLabel : stateWord}
-        {syncing ? null : (
+      {/* The only part that shrinks: at 200 % a too long detail ends with „…”, the state word stays. */}
+      <Text
+        allowFontScaling={false}
+        {...oneLine}
+        style={[styles.shrink, textStyle("barLabel", level), { color: labelColor }]}
+      >
+        {text.lead}
+        {text.detail === null ? null : (
           <Text allowFontScaling={false} style={[textStyle("barMeta", level), { color: metaColor }]}>
             {strings.common.separator}
-            {detail}
+            {text.detail}
           </Text>
         )}
       </Text>
 
-      {showQueue ? (
-        <Text allowFontScaling={false} style={[styles.end, textStyle("barLabel", level), { color: labelColor }]}>
-          {strings.connection.queued(queued)}
-        </Text>
+      {text.queue !== null ? (
+        <View style={[styles.end, styles.queue]}>
+          {text.queueIcon ? <Icon name="clock" size={size.iconSmall} color={labelColor} /> : null}
+          <Text allowFontScaling={false} {...oneLine} style={[textStyle("barLabel", level), { color: labelColor }]}>
+            {text.queue}
+          </Text>
+        </View>
       ) : null}
 
-      {right ? (
+      {text.right !== null ? (
         <Text
           allowFontScaling={false}
-          style={[showQueue ? null : styles.end, textStyle("barLabel", level), { color: labelColor }]}
+          {...oneLine}
+          style={[text.queue !== null ? null : styles.end, textStyle("barLabel", level), { color: labelColor }]}
         >
-          {right}
+          {text.right}
         </Text>
       ) : null}
 
@@ -153,6 +170,7 @@ const styles = StyleSheet.create({
   },
   shrink: { flexShrink: 1 },
   end: { marginLeft: "auto" },
+  queue: { flexDirection: "row", alignItems: "center", gap: spacing.s1 },
   progress: {
     position: "absolute",
     left: 0,

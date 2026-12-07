@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { A11Y_GROUP } from "@/components/a11yGroup";
 import { Button } from "@/components/Button";
 import { ConnectionBar } from "@/components/ConnectionBar";
 import { Icon } from "@/components/Icon";
@@ -122,7 +123,7 @@ function PasswordHints({ password, tried }: { password: string; tried: boolean }
   ];
   return (
     <View
-      accessible
+      {...A11Y_GROUP}
       accessibilityLabel={items.map((item) => a.a11y.check(item.label, item.met)).join(", ")}
       style={styles.hints}
     >

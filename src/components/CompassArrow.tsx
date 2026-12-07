@@ -1,5 +1,6 @@
 import { Animated, StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle } from "@/theme/theme";
@@ -127,7 +128,7 @@ export function CompassArrow({
   return (
     <View
       testID={testID}
-      accessible
+      {...A11Y_GROUP}
       accessibilityLabel={accessibilityLabel}
       accessibilityLiveRegion="polite"
       style={styles.block}

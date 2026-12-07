@@ -1,6 +1,7 @@
 import { memo, useCallback, useMemo } from "react";
 import { type AccessibilityActionEvent, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { useFocusRing } from "@/hooks/useFocusRing";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -79,7 +80,7 @@ function TentPass(props: SavedPlaceItemProps) {
       <PassFrame band={t.passBand(savedAt)} {...(testID ? { testID } : null)}>
         <View style={styles.passBody}>
           <View style={styles.passTop}>
-            <View accessible accessibilityLabel={accessibilityLabel} {...actions} style={styles.passText}>
+            <View {...A11Y_GROUP} accessibilityLabel={accessibilityLabel} {...actions} style={styles.passText}>
               <Text allowFontScaling={false} style={[textStyle("passName", level), { color: c.textOnLaminate }]}>
                 {label}
               </Text>

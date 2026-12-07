@@ -3,6 +3,7 @@ import { memo, useCallback, useMemo } from "react";
 import { FlatList, type LayoutChangeEvent, type ListRenderItem, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { A11Y_GROUP } from "@/components/a11yGroup";
 import { BadgeItem } from "@/components/BadgeItem";
 import { Button } from "@/components/Button";
 import { CHECK_IN_ROW_HEIGHT, CheckInRow } from "@/components/CheckInRow";
@@ -53,7 +54,7 @@ const TitleRow = memo(function TitleRow({ header, eventName }: { header: BadgesH
   const c = theme.colors;
   return (
     <View
-      accessible
+      {...A11Y_GROUP}
       accessibilityRole="header"
       accessibilityLabel={header.accessibilityLabel}
       style={[styles.titleRow, level > 0 ? styles.titleStacked : null]}

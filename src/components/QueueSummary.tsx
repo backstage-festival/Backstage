@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle } from "@/theme/theme";
@@ -13,7 +14,7 @@ export function QueueSummary({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
     <View
-      accessible
+      {...A11Y_GROUP}
       accessibilityLabel={strings.crewScreen.a11y.queue(count)}
       accessibilityLiveRegion="polite"
       style={[styles.frame, { borderColor: c.offline, borderWidth: theme.borderWidth.offline }]}
