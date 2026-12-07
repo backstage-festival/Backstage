@@ -5,10 +5,11 @@ import { selectDeliveryState, selectQueuedCount, useMessageStore } from "@/store
 import { strings } from "@/strings";
 
 import { buildCrewItems, type CrewItem } from "./crewItems";
+import { type CrewStatus, crewStatusOf } from "./screenStatus";
 import { useNow } from "./useNow";
 import { useSession } from "./useSession";
 
-export type CrewStatus = "loading" | "error" | "empty" | "ready";
+export type { CrewStatus } from "./screenStatus";
 
 export interface CrewScreen {
   readonly status: CrewStatus;
@@ -73,12 +74,7 @@ export function useCrewScreen(): CrewScreen {
     void load(crewId);
   }, [load, crewId]);
 
-  let status: CrewStatus = "ready";
-  if (messages.length === 0) {
-    if (loadStatus === "idle" || loadStatus === "loading") status = "loading";
-    else if (loadStatus === "error") status = "error";
-    else status = "empty";
-  }
+  const status = crewStatusOf(loadStatus, messages.length);
 
   return {
     status,

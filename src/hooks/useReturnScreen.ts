@@ -14,9 +14,10 @@ import {
 import { strings } from "@/strings";
 
 import { ageParts, buildReturnRows, type ReturnRow } from "./returnRows";
+import { type ReturnStatus, returnStatusOf } from "./screenStatus";
 import { useNow } from "./useNow";
 
-export type ReturnStatus = "loading" | "error" | "noData" | "nothingLeft" | "ready";
+export type { ReturnStatus } from "./screenStatus";
 
 export interface ReturnScreen {
   readonly status: ReturnStatus;
@@ -93,14 +94,12 @@ export function useReturnScreen(): ReturnScreen {
     void load();
   }, [load]);
 
-  let status: ReturnStatus = "ready";
-  if (stops.length === 0) {
-    if (loadStatus === "idle" || loadStatus === "loading") status = "loading";
-    else if (loadStatus === "error") status = "error";
-    else status = "noData";
-  } else if (rows.length === 0) {
-    status = Object.keys(departures).length === 0 ? "noData" : "nothingLeft";
-  }
+  const status = returnStatusOf({
+    loadStatus,
+    stopCount: stops.length,
+    timetableCount: Object.keys(departures).length,
+    rowCount: rows.length,
+  });
 
   return {
     status,
