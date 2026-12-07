@@ -1,14 +1,15 @@
-import { useEffect } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo, useRef } from "react";
+import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, Vibration, View } from "react-native";
 
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
-import { radius, size, spacing, textStyle, type TextLevel, type Theme } from "@/theme/theme";
+import { motion, radius, size, spacing, textStyle, type TextLevel, type Theme } from "@/theme/theme";
 import type { LeaveNowAlertProps } from "@/types/components";
 
 import { Button } from "./Button";
 import { Icon } from "./Icon";
-import { useReduceMotion } from "./motion";
+import { usePulse, useReduceMotion } from "./motion";
+import { LEAVE_NOW_VIBRATION_PATTERN, shouldVibrateOnAppear } from "./motionRules";
 
 /** C02 padding 6 · 6 · 12 · 38 (left leaves room for the slot); 200 %: 14 · 12 · 14 · 38. */
 const PAD = { top: 6, right: 6, bottom: 12, left: 38 } as const;
@@ -22,6 +23,9 @@ const CONTENT_GAP = spacing.s1;
 const BUTTONS_MARGIN = 6;
 const INK_BORDER = 2;
 const TAG_PAD = { vertical: 1, horizontal: 4 } as const;
+/** Board A pulse ring: opacity 0,9 → 0 (only fades, no flashing). */
+const PULSE_OPACITY_TO = 0;
+
 /** Level 0 button row: „Prowadź” takes (almost) all spare room while the two share a line. */
 const GUIDE_GROW = 100;
 
@@ -69,10 +73,16 @@ function AlertAction({
 }
 
 /**
- * C02 · LeaveNowAlert – „Wyjdź teraz” at the top of Plan. With reduced motion
- * the alert gets the static double frame instead of the pulse (S10: „Alert nie
- * pulsuje, tylko ma podwójną ramkę”); otherwise no frame. TODO(#34): pulse. The container is not a TalkBack stop
- * of its own: children are read in order eyebrow → title → meta → buttons.
+ * C02 · LeaveNowAlert – „Wyjdź teraz” at the top of Plan.
+ * Motion (board A): a ring under the card (3 dp accent, radius.pass) pulses
+ * scaleX 1 → 1,04, scaleY 1 → 1,08, opacity 0,9 → 0 with motion.pulse in a
+ * loop on the native driver. It never changes the layout, takes no touches and
+ * is hidden from TalkBack. With reduced motion there is no loop: the alert gets
+ * the static double frame (S10: „Alert nie pulsuje, tylko ma podwójną ramkę”)
+ * and one vibration when it appears (not in the S10 preview). The S10 preview
+ * pulses like Plan. Muted alerts neither pulse nor vibrate.
+ * The container is not a TalkBack stop of its own: children are read in order
+ * eyebrow → title → meta → buttons.
  */
 // `kind` (stage / transit) changes only the copy, which the caller builds.
 export function LeaveNowAlert({
@@ -92,6 +102,26 @@ export function LeaveNowAlert({
   const c = theme.colors;
   const muted = mode === "muted";
   const reduceMotion = useReduceMotion();
+  const pulse = usePulse(!muted && !reduceMotion);
+  const ringMotion = useMemo(
+    () => ({
+      opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [motion.pulse.opacityFrom, PULSE_OPACITY_TO] }),
+      transform: [
+        { scaleX: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, motion.pulse.scaleX] }) },
+        { scaleY: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, motion.pulse.scaleY] }) },
+      ],
+    }),
+    [pulse],
+  );
+  const vibrated = useRef(false);
+
+  useEffect(() => {
+    // Board A: one vibration per alert instead of the pulse. Runs again when the
+    // system reduced-motion flag resolves (async), but buzzes at most once.
+    if (!shouldVibrateOnAppear({ reduceMotion, mode, preview, alreadyVibrated: vibrated.current })) return;
+    vibrated.current = true;
+    Vibration.vibrate([...LEAVE_NOW_VIBRATION_PATTERN]);
+  }, [reduceMotion, mode, preview]);
 
   useEffect(() => {
     // An empty announcement (S10 live preview) is never read.
@@ -214,8 +244,18 @@ export function LeaveNowAlert({
   );
 
   if (!reduceMotion) {
-    // TODO(#34): pulse (scale + opacity, useNativeDriver: true) in place of the frame.
-    return <View testID={testID}>{card}</View>;
+    return (
+      <View testID={testID}>
+        {/* Drawn first, so it sits behind the card; absolute, so the layout does not change. */}
+        <Animated.View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.pulseRing, { borderColor: c.accent, borderWidth: theme.borderWidth.indicator }, ringMotion]}
+        />
+        {card}
+      </View>
+    );
   }
   return (
     <View testID={testID} style={[styles.frameOuter, { borderColor: c.textPrimary }]}>
@@ -225,6 +265,7 @@ export function LeaveNowAlert({
 }
 
 const styles = StyleSheet.create({
+  pulseRing: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: radius.pass },
   frameOuter: { borderWidth: FRAME, borderRadius: radius.pass + FRAME * 2 },
   frameInner: { borderWidth: FRAME, borderRadius: radius.pass + FRAME },
   card: { borderRadius: radius.pass, gap: CONTENT_GAP },

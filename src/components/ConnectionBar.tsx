@@ -7,35 +7,15 @@ import { motion, size, spacing, textStyle } from "@/theme/theme";
 import type { ConnectionBarProps, IconName } from "@/types/components";
 
 import { Icon } from "./Icon";
-import { useReduceMotion } from "./motion";
+import { useReduceMotion, useSpin } from "./motion";
 
 /** C03: sync progress bar is 3 dp at the bottom edge. */
 const PROGRESS_HEIGHT = 3;
 
-function useSpin(active: boolean, reduceMotion: boolean) {
-  const rotation = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (!active || reduceMotion) {
-      rotation.stopAnimation();
-      rotation.setValue(0);
-      return undefined;
-    }
-    const loop = Animated.loop(
-      Animated.timing(rotation, {
-        toValue: 1,
-        duration: motion.syncSpin.duration,
-        easing: Easing.bezier(...motion.syncSpin.easing),
-        useNativeDriver: true,
-      }),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [active, reduceMotion, rotation]);
-
-  return rotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
-}
-
+/**
+ * C03 sync progress: the 3 dp bar grows with scaleX from the left edge
+ * (transformOrigin left), never with width, so it stays on the native driver.
+ */
 function useProgress(ratio: number, reduceMotion: boolean) {
   const value = useRef(new Animated.Value(ratio)).current;
 
@@ -79,7 +59,8 @@ export function ConnectionBar({
   const total = syncProgress?.total ?? queued;
   const ratio = total > 0 ? Math.min(1, done / total) : 0;
 
-  const spin = useSpin(syncing, reduceMotion);
+  // C03: the sync icon turns only while syncing (motion.syncSpin); still under reduced motion.
+  const spin = useSpin(syncing, !reduceMotion);
   const progress = useProgress(ratio, reduceMotion);
 
   const icon: IconName = syncing ? "sync" : online ? "signal" : "noSignal";

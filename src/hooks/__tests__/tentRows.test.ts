@@ -1,11 +1,11 @@
 import type { SavedPlace } from "@/domain/entities/SavedPlace";
-import { mockBearing } from "@/mocks/bearing";
 
 import {
   ANNOUNCE_INTERVAL_MS,
   type Announcement,
   angleDifference,
   arrowAngle,
+  bearingBetween,
   buildTentRows,
   compassA11yLabel,
   compassStateOf,
@@ -15,7 +15,6 @@ import {
   placeDescription,
   relativeAngle,
   savedWhen,
-  shortestRotation,
   shouldAnnounce,
   spokenDistance,
   toSavedPlaceItemProps,
@@ -68,23 +67,16 @@ describe("compass angles", () => {
     expect(relativeAngle(350, 10)).toBe(340);
   });
 
-  it("shortestRotation turns the short way and keeps an unbounded value", () => {
-    expect(shortestRotation(350, 10)).toBe(370);
-    expect(shortestRotation(10, 350)).toBe(-10);
-    expect(shortestRotation(720, 90)).toBe(810);
-    expect(shortestRotation(0, 180)).toBe(180);
-  });
-
   it("arrowAngle uses the injected bearing and is 0 without a heading", () => {
     const north = { latitude: 54.37, longitude: 18.6472 };
-    expect(arrowAngle(mockBearing, here, north, 0)).toBeCloseTo(0, 5);
+    expect(arrowAngle(bearingBetween, here, north, 0)).toBeCloseTo(0, 5);
     expect(arrowAngle(() => 90, here, north, 45)).toBe(45);
     expect(arrowAngle(() => 90, here, north, null)).toBe(0);
     expect(arrowAngle(() => 90, null, north, 10)).toBe(0);
   });
 
-  it("mockBearing points east for a place to the east", () => {
-    expect(mockBearing(here, { latitude: 54.3618, longitude: 18.66 })).toBeCloseTo(90, 0);
+  it("bearingBetween points east for a place to the east, in whole degrees", () => {
+    expect(bearingBetween(here, { latitude: 54.3618, longitude: 18.66 })).toBe(90);
   });
 });
 
