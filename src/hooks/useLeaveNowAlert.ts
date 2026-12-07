@@ -1,40 +1,82 @@
+import { useEffect, useState } from "react";
+
 import { formatTime, leaveNowModeOf } from "@/components/mappers";
-import { demoConcerts } from "@/mocks/demoData";
-import { mockStages } from "@/mocks/mockData";
-import { selectIsPlanned, useScheduleStore, useSettingsStore } from "@/store";
+import { container } from "@/di/container";
+import { useScheduleStore, useSettingsStore } from "@/store";
 import { strings } from "@/strings";
 import type { LeaveNowAlertProps } from "@/types/components";
+import type { LeaveTimeAlert } from "@/use-cases/CalculateLeaveTimeUseCase";
 
-export type LeaveNowAlertData = Omit<LeaveNowAlertProps, "onGuide" | "onSnooze" | "onMute" | "testID">;
+import { useSession } from "./useSession";
+
+export type LeaveNowAlertData = Omit<
+  LeaveNowAlertProps,
+  "onGuide" | "onSnooze" | "onMute" | "testID"
+>;
+
+type AlertSettings = Pick<LeaveNowAlertData, "mode" | "snoozeMinutes">;
 
 const MINUTE_MS = 60_000;
 /** C02: the alert shows up to 15 min before leaving (longest lead time in settings). */
 const ALERT_WINDOW_MIN = 15;
 
-// TEMP: until CalculateLeaveTimeUseCase is wired (#32) – fixed concert and distance from E04.
-const ALERT_CONCERT_ID = "c-wilga-i-fale";
-const ALERT_DISTANCE_M = 450;
-
 /**
  * Data for the „Wyjdź teraz” slot above the Plan filters, or null when
- * there is nothing to leave for. Mock until the use case is wired (#32).
+ * there is nothing to leave for. CalculateLeaveTimeUseCase (#22) picks the
+ * next planned concert and measures the distance from GPS; it runs again on
+ * every `now` tick (30 s) and whenever the plan changes.
  */
 export function useLeaveNowAlert(now: Date): LeaveNowAlertData | null {
-  const planned = useScheduleStore(selectIsPlanned(ALERT_CONCERT_ID));
+  const { userId, eventId } = useSession();
+  const plannedIds = useScheduleStore((state) => state.plannedIds);
   const alertSetting = useSettingsStore((state) => state.leaveNowAlerts);
   const snoozeMinutes = useSettingsStore((state) => state.snoozeMinutes);
+  const [next, setNext] = useState<LeaveTimeAlert | null>(null);
+  const nowMs = now.getTime();
 
-  const concert = demoConcerts.find((c) => c.id === ALERT_CONCERT_ID);
-  const stage = mockStages.find((s) => s.id === concert?.stageId);
-  if (!planned || concert === undefined || stage === undefined) return null;
+  useEffect(() => {
+    let active = true;
+    container.useCases.calculateLeaveTime
+      .execute({ userId, eventId })
+      .then((result) => {
+        if (active) setNext(result);
+      })
+      // No GPS, no stage or no plan: no alert – the Plan works without it.
+      .catch(() => {
+        if (active) setNext(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId, eventId, plannedIds, nowMs]);
 
-  const minutes = Math.ceil((Date.parse(concert.startsAt) - now.getTime()) / MINUTE_MS);
-  if (minutes <= 0 || minutes > ALERT_WINDOW_MIN) return null;
-
-  return leaveNowAlertData(concert.artist, stage.name, concert.startsAt, minutes, {
+  return leaveNowAlertFor(next, now, {
     mode: leaveNowModeOf(alertSetting),
     snoozeMinutes,
   });
+}
+
+/** Pure part of the hook: the alert for the next concert, if it starts within 15 min. */
+export function leaveNowAlertFor(
+  next: Pick<LeaveTimeAlert, "concert" | "stage" | "distanceMeters"> | null,
+  now: Date,
+  settings: AlertSettings,
+): LeaveNowAlertData | null {
+  if (next === null) return null;
+
+  const minutes = Math.ceil(
+    (Date.parse(next.concert.startsAt) - now.getTime()) / MINUTE_MS,
+  );
+  if (minutes <= 0 || minutes > ALERT_WINDOW_MIN) return null;
+
+  return leaveNowAlertData(
+    next.concert.artist,
+    next.stage.name,
+    next.concert.startsAt,
+    minutes,
+    Math.round(next.distanceMeters),
+    settings,
+  );
 }
 
 /** Shared by the Plan slot and the S10 live preview. */
@@ -43,13 +85,19 @@ export function leaveNowAlertData(
   stageName: string,
   startsAt: string,
   minutes: number,
-  settings: Pick<LeaveNowAlertData, "mode" | "snoozeMinutes">,
+  distanceMeters: number,
+  settings: AlertSettings,
 ): LeaveNowAlertData {
   return {
     kind: "stage",
     eyebrow: strings.leaveNow.eyebrow(minutes, stageName),
-    meta: strings.leaveNow.meta(artist, formatTime(startsAt), ALERT_DISTANCE_M),
-    announcement: strings.leaveNow.a11y.announce(artist, stageName, minutes, ALERT_DISTANCE_M),
+    meta: strings.leaveNow.meta(artist, formatTime(startsAt), distanceMeters),
+    announcement: strings.leaveNow.a11y.announce(
+      artist,
+      stageName,
+      minutes,
+      distanceMeters,
+    ),
     mode: settings.mode,
     snoozeMinutes: settings.snoozeMinutes,
     // C02: „Za 5 min” is disabled with less than 5 min left – generalised to the S10 snooze length.
