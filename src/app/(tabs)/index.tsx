@@ -28,7 +28,7 @@ import { type PlanFilters, type PlanNote, type PlanRow, type PlanScope, planRowH
 import { useFixedRowLayout } from "@/hooks/useFixedRowLayout";
 import type { LeaveNowAlertData } from "@/hooks/useLeaveNowAlert";
 import { type PlanScreen as PlanScreenData, usePlanScreen } from "@/hooks/usePlanScreen";
-import { failNextWrite, getMockPosition, setMockPosition } from "@/mocks/mockStoreDeps";
+import { failNextWrite, getMockPosition, type MockPositionTarget, setMockPosition } from "@/mocks/mockStoreDeps";
 import { settingsStore } from "@/store";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -236,16 +236,29 @@ function TempLinks() {
 const DEV_STAGE_ID = "s2";
 const DEV_STAGE_NUMBER = 2;
 
-/** TEMP (#32), dev builds only: moves the mock GPS between the gate and S2. */
+/** TEMP (#32): next mock GPS target in the dev cycle gate → S2 → no GPS → gate. */
+function nextDevPosition(current: MockPositionTarget): MockPositionTarget {
+  if (current === "gate") return { stageId: DEV_STAGE_ID };
+  if (current === "none") return "gate";
+  return "none";
+}
+
+function devPositionLabel(target: MockPositionTarget): string {
+  if (target === "gate") return strings.planScreen.devPositionGate;
+  if (target === "none") return strings.planScreen.devPositionNone;
+  return strings.planScreen.devPositionStage(DEV_STAGE_NUMBER);
+}
+
+/** TEMP (#32), dev builds only: moves the mock GPS gate → S2 → no GPS (07b wait / „Brak sygnału GPS”). */
 function DevPositionSwitch({ style }: { style: StyleProp<TextStyle> }) {
   const { level } = useTheme();
-  const [atStage, setAtStage] = useState(() => getMockPosition() !== "gate");
+  const [target, setTarget] = useState<MockPositionTarget>(getMockPosition);
   const toggle = useCallback(() => {
-    const toStage = getMockPosition() === "gate";
-    setMockPosition(toStage ? { stageId: DEV_STAGE_ID } : "gate");
-    setAtStage(toStage);
+    const next = nextDevPosition(getMockPosition());
+    setMockPosition(next);
+    setTarget(next);
   }, []);
-  const where = atStage ? strings.planScreen.devPositionStage(DEV_STAGE_NUMBER) : strings.planScreen.devPositionGate;
+  const where = devPositionLabel(target);
   return (
     <Pressable
       onPress={toggle}

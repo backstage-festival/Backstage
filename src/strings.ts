@@ -225,7 +225,8 @@ export const strings = {
     devPosition: (where: string) => `DEV: pozycja – ${where}`,
     devPositionGate: "brama",
     devPositionStage: (stageNumber: number) => `S${stageNumber}`,
-    devPositionHint: "Przełącza pozycję testowego GPS między bramą a sceną",
+    devPositionNone: "brak GPS",
+    devPositionHint: "Przełącza testowy GPS: brama, scena, brak sygnału",
     /** TEMP (#32): dev link – the next mocked write fails once (rollback demo). */
     devFailNextWrite: "DEV: następny zapis – błąd",
     devFailNextWriteHint: "Następny zapis, na przykład check-in albo dodanie do planu, nie uda się i zostanie cofnięty",
