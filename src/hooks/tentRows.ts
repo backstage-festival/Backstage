@@ -237,27 +237,25 @@ export function nextPlace(saved: readonly SavedPlace[]): { label: string; type: 
   return { label: t.defaultPlaceLabel(others + 1), type: "other" };
 }
 
-export type TentRow =
-  | { readonly type: "header"; readonly key: string; readonly label: string }
-  | { readonly type: "place"; readonly key: string; readonly item: SavedPlaceItemData };
+/** One C08 row; „Inne miejsca” sits in the ListHeaderComponent (L-Listy). */
+export interface TentRow {
+  readonly key: string;
+  readonly item: SavedPlaceItemData;
+}
 
-/** S07 list under the tent pass: „Inne miejsca” + every place except the pass. */
+/** S07 list under the tent pass: every place except the pass. */
 export function buildTentRows(
   saved: readonly SavedPlace[],
   tentId: string | null,
   position: Coordinates | null,
   pendingIds: ReadonlySet<string>,
 ): readonly TentRow[] {
-  const others = saved.filter((place) => place.id !== tentId);
-  if (others.length === 0) return [];
-  return [
-    { type: "header", key: "header-other", label: t.otherPlaces },
-    ...others.map(
+  return saved
+    .filter((place) => place.id !== tentId)
+    .map(
       (place): TentRow => ({
-        type: "place",
         key: place.id,
         item: toSavedPlaceItemProps(place, "row", position, pendingIds.has(place.id)),
       }),
-    ),
-  ];
+    );
 }

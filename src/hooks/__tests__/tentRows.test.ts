@@ -234,10 +234,10 @@ describe("toSavedPlaceItemProps", () => {
 });
 
 describe("buildTentRows / nextPlace", () => {
-  it("lists every place except the tent pass under „Inne miejsca”", () => {
+  it("lists every place except the tent pass („Inne miejsca” is in the list header)", () => {
     const rows = buildTentRows([place("t", "tent"), place("a", "other")], "t", null, new Set());
 
-    expect(rows.map((row) => row.key)).toEqual(["header-other", "a"]);
+    expect(rows.map((row) => row.key)).toEqual(["a"]);
   });
 
   it("has no rows when only the tent is saved", () => {

@@ -1,5 +1,5 @@
-import { useCallback } from "react";
-import { FlatList, type ListRenderItem, StyleSheet, Text, View } from "react-native";
+import { useCallback, useMemo } from "react";
+import { FlatList, type LayoutChangeEvent, type ListRenderItem, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "@/components/Button";
@@ -10,15 +10,26 @@ import { SavedPlaceItem } from "@/components/SavedPlaceItem";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { ScreenState, type ScreenStateKind } from "@/components/ScreenState";
 import { SectionHeader } from "@/components/SectionHeader";
+import { uniformRows } from "@/hooks/fixedRowLayout";
 import type { TentRow } from "@/hooks/tentRows";
+import { useFixedRowLayout } from "@/hooks/useFixedRowLayout";
 import { type TentScreen as TentScreenData, useTentScreen } from "@/hooks/useTentScreen";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
-import { spacing, textStyle } from "@/theme/theme";
+import { size, spacing, textStyle } from "@/theme/theme";
 
 const t = strings.tent;
 
+/** contentContainerStyle padding – the list offsets start below it. */
+const LIST_PADDING = spacing.screen;
+
 const keyOf = (row: TentRow): string => row.key;
+
+/** L-Listy: hairline divider between rows (ItemSeparatorComponent) and after the last one. */
+function PlaceSeparator() {
+  const { theme } = useTheme();
+  return <View style={{ backgroundColor: theme.colors.divider, height: theme.borderWidth.hairline }} />;
+}
 
 /** Whole-screen state only when there is no list to show (X-Stan). */
 function stateFor(screen: TentScreenData): ScreenStateKind | null {
@@ -72,41 +83,52 @@ function stateFor(screen: TentScreenData): ScreenStateKind | null {
 interface TentHeaderProps {
   count: number;
   screen: TentScreenData;
+  /** Header height for getItemLayout (useFixedRowLayout). */
+  onLayout: (event: LayoutChangeEvent) => void;
 }
 
-/** S07 top: title, counter, inline note and the tent pass. */
-function TentHeader({ count, screen }: TentHeaderProps) {
+/** S07 top: title, counter, inline note, the tent pass and „Inne miejsca” when there are rows. */
+function TentHeader({ count, screen, onLayout }: TentHeaderProps) {
   const { theme, level } = useTheme();
   const { note, tent } = screen;
   return (
-    <View style={styles.header}>
-      <ScreenHeader
-        title={t.title}
-        accessory={
-          // E07a: the counter sits right of the title, right-aligned, may wrap.
-          <Text allowFontScaling={false} style={[textStyle("eyebrow", level), styles.counter, { color: theme.colors.textSecondary }]}>
-            {t.count(count)}
-          </Text>
-        }
-      />
-      {note ? (
-        <PlanNoteRow
-          label={note.label}
-          accessibilityLabel={note.accessibilityLabel}
-          tone="error"
-          {...(note.action ? { action: note.action } : null)}
-          onDismiss={screen.clearError}
+    <View onLayout={onLayout}>
+      <View style={styles.header}>
+        <ScreenHeader
+          title={t.title}
+          accessory={
+            // E07a: the counter sits right of the title, right-aligned, may wrap.
+            <Text allowFontScaling={false} style={[textStyle("eyebrow", level), styles.counter, { color: theme.colors.textSecondary }]}>
+              {t.count(count)}
+            </Text>
+          }
         />
-      ) : null}
-      {tent ? (
-        <SavedPlaceItem
-          {...tent}
-          onPress={screen.openPlace}
-          onGuide={screen.openPlace}
-          onMore={screen.openMenu}
-          onRename={screen.openRename}
-          onDelete={screen.askDelete}
-        />
+        {note ? (
+          <PlanNoteRow
+            label={note.label}
+            accessibilityLabel={note.accessibilityLabel}
+            tone="error"
+            {...(note.action ? { action: note.action } : null)}
+            onDismiss={screen.clearError}
+          />
+        ) : null}
+        {tent ? (
+          <SavedPlaceItem
+            {...tent}
+            onPress={screen.openPlace}
+            onGuide={screen.openPlace}
+            onMore={screen.openMenu}
+            onRename={screen.openRename}
+            onDelete={screen.askDelete}
+          />
+        ) : null}
+      </View>
+      {screen.rows.length > 0 ? (
+        <>
+          {/* E07a: label without a rule; the hairline above the first row. */}
+          <SectionHeader label={t.otherPlaces} rule={false} />
+          <PlaceSeparator />
+        </>
       ) : null}
     </View>
   );
@@ -120,17 +142,16 @@ export default function TentScreen() {
   const { openPlace, openMenu, openRename, askDelete } = screen;
 
   const renderItem = useCallback<ListRenderItem<TentRow>>(
-    ({ item }) =>
-      item.type === "header" ? (
-        // E07a: label without a rule; the hairline above the first row.
-        <View style={{ borderBottomColor: theme.colors.divider, borderBottomWidth: theme.borderWidth.hairline }}>
-          <SectionHeader label={item.label} rule={false} />
-        </View>
-      ) : (
-        <SavedPlaceItem {...item.item} onPress={openPlace} onGuide={openPlace} onMore={openMenu} onRename={openRename} onDelete={askDelete} />
-      ),
-    [openPlace, openMenu, openRename, askDelete, theme],
+    ({ item }) => (
+      <SavedPlaceItem {...item.item} onPress={openPlace} onGuide={openPlace} onMore={openMenu} onRename={openRename} onDelete={askDelete} />
+    ),
+    [openPlace, openMenu, openRename, askDelete],
   );
+
+  // L-Listy: 100 % text → row 72 + separator (hairline) per row; 150 / 200 % measured.
+  const hairline = theme.borderWidth.hairline;
+  const rowAt = useMemo(() => uniformRows(size.listRowMin, hairline), [hairline]);
+  const { onHeaderLayout, getItemLayout } = useFixedRowLayout<TentRow>(rowAt, LIST_PADDING);
 
   const state = stateFor(screen);
 
@@ -162,13 +183,20 @@ export default function TentScreen() {
         <ScreenState title={t.title} state={state} />
       ) : (
         <>
-          {/* Height depends on the text (names wrap), so no getItemLayout. */}
           <FlatList
             data={screen.rows}
             keyExtractor={keyOf}
             renderItem={renderItem}
-            ListHeaderComponent={<TentHeader count={screen.count} screen={screen} />}
-            {...(footerInList ? { ListFooterComponent: footer } : null)}
+            ItemSeparatorComponent={PlaceSeparator}
+            getItemLayout={getItemLayout}
+            ListHeaderComponent={<TentHeader count={screen.count} screen={screen} onLayout={onHeaderLayout} />}
+            ListFooterComponent={
+              <>
+                {/* E07: a hairline closes the last row too. */}
+                {screen.rows.length > 0 ? <PlaceSeparator /> : null}
+                {footerInList ? footer : null}
+              </>
+            }
             contentContainerStyle={styles.list}
           />
           {footerInList ? null : footer}
@@ -203,7 +231,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   header: { gap: spacing.s4, paddingBottom: spacing.s2 },
   counter: { flexShrink: 1, maxWidth: "50%", textAlign: "right" },
-  list: { padding: spacing.screen },
+  list: { padding: LIST_PADDING },
   footer: { paddingHorizontal: spacing.screen, paddingVertical: spacing.s3, gap: spacing.s2 },
   /** Inside the list: the list padding gives the sides and the bottom. */
   footerInList: { paddingTop: spacing.s4, gap: spacing.s2 },
