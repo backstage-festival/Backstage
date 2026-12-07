@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
 import { CompassArrow } from "@/components/CompassArrow";
 import { EmptyState } from "@/components/EmptyState";
+import { ScreenState } from "@/components/ScreenState";
 import { firstParam } from "@/hooks/tentRows";
 import { usePlaceGuide } from "@/hooks/usePlaceGuide";
 import { strings } from "@/strings";
@@ -36,28 +37,42 @@ export default function GuidanceScreen() {
   const { theme, level } = useTheme();
   const c = theme.colors;
 
+  const back = (
+    <Button
+      label={t.guide.back}
+      variant="link"
+      surface="dark"
+      icon="arrowLeft"
+      disabled={false}
+      width="hug"
+      accessibilityHint={t.a11y.back}
+      onPress={goBack}
+    />
+  );
+
+  if (guide.status === "loading") {
+    // X-Stan: skeleton after 300 ms (ScreenState has its own padding, so it sits outside the ScrollView).
+    return (
+      <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]} edges={["top"]}>
+        <View style={styles.stateBack}>{back}</View>
+        <ScreenState title={t.guide.screenTitle} state={{ kind: "loading" }} />
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]} edges={["top"]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Button
-          label={t.guide.back}
-          variant="link"
-          surface="dark"
-          icon="arrowLeft"
-          disabled={false}
-          width="hug"
-          accessibilityHint={t.a11y.back}
-          onPress={goBack}
-        />
+        {back}
 
-        {guide.status === "loading" ? (
-          <Text
-            allowFontScaling={false}
-            accessibilityLiveRegion="polite"
-            style={[textStyle("sectionLabel", level), { color: c.textSecondary }]}
-          >
-            {strings.screen.loading}
-          </Text>
+        {guide.status === "loadError" ? (
+          <EmptyState
+            kind="loadError"
+            eyebrow={strings.screen.loadErrorEyebrow}
+            title={t.guide.loadErrorTitle}
+            body={t.guide.loadErrorBody}
+            primary={{ label: t.guide.retry, onPress: guide.retry, prominent: true }}
+          />
         ) : null}
 
         {guide.status === "notFound" ? (
@@ -118,4 +133,5 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { padding: spacing.screen, gap: spacing.s4, paddingBottom: spacing.s12 },
   title: { gap: spacing.s1 },
+  stateBack: { paddingHorizontal: spacing.screen, paddingTop: spacing.screen },
 });

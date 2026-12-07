@@ -11,6 +11,7 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { ScreenState, type ScreenStateKind } from "@/components/ScreenState";
 import { SectionHeader } from "@/components/SectionHeader";
 import { uniformRows } from "@/hooks/fixedRowLayout";
+import { tentStatusOf } from "@/hooks/screenStatus";
 import type { TentRow } from "@/hooks/tentRows";
 import { useFixedRowLayout } from "@/hooks/useFixedRowLayout";
 import { type TentScreen as TentScreenData, useTentScreen } from "@/hooks/useTentScreen";
@@ -31,33 +32,41 @@ function PlaceSeparator() {
   return <View style={{ backgroundColor: theme.colors.divider, height: theme.borderWidth.hairline }} />;
 }
 
+const permissionDenied = (error: TentScreenData["lastError"]): boolean =>
+  error?.kind === "noLocation" && error.permissionDenied;
+
 /** Whole-screen state only when there is no list to show (X-Stan). */
 function stateFor(screen: TentScreenData): ScreenStateKind | null {
-  if (screen.count > 0) return null;
-  if (screen.loadStatus === "idle" || screen.loadStatus === "loading") return { kind: "loading" };
   const error = screen.lastError;
-  if (error?.kind === "noLocation") {
+  const status = tentStatusOf({
+    loadStatus: screen.loadStatus,
+    placeCount: screen.count,
+    noLocation: error?.kind === "noLocation",
+  });
+  if (status === "ready") return null;
+  if (status === "loading") return { kind: "loading" };
+  if (status === "noLocation") {
     return {
       kind: "message",
       empty: {
         kind: "loadError",
         eyebrow: t.noLocation.eyebrow,
         title: t.noLocation.title,
-        body: error.permissionDenied ? t.noLocation.bodyPermission : t.noLocation.body,
-        primary: error.permissionDenied
+        body: permissionDenied(error) ? t.noLocation.bodyPermission : t.noLocation.body,
+        primary: permissionDenied(error)
           ? { label: t.noLocation.openSettings, onPress: screen.openSettings, prominent: true }
           : { label: t.noLocation.retry, onPress: screen.savePosition, prominent: true },
       },
     };
   }
-  if (screen.loadStatus === "error") {
+  if (status === "loadError") {
     return {
       kind: "message",
       empty: {
         kind: "loadError",
-        eyebrow: t.note.loadFailed,
-        title: t.note.loadFailed,
-        body: t.note.loadFailedA11y,
+        eyebrow: strings.screen.loadErrorEyebrow,
+        title: t.loadError.title,
+        body: t.loadError.body,
         primary: { label: t.noLocation.retry, onPress: screen.reload, prominent: true },
       },
     };

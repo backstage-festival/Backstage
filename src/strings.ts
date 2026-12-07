@@ -194,6 +194,8 @@ export const strings = {
   /** X-Stan · shared loading state */
   screen: {
     loading: "Wczytuję dane z telefonu…",
+    /** X-Stan loadError eyebrow (Plan, karta koncertu, Prowadzenie, Namiot) – never repeats the title. */
+    loadErrorEyebrow: "Błąd odczytu",
   },
 
   /** S04 · Plan screen */
@@ -235,6 +237,9 @@ export const strings = {
       noLineupEyebrow: "Brak danych",
       noLineupTitle: "Brak line-upu w telefonie",
       noLineupBody: "Line-up dla tego festiwalu nie został pobrany. Pobierz go, póki masz zasięg.",
+      loadErrorTitle: "Nie udało się wczytać line-upu",
+      loadErrorBody: "Odczyt line-upu z telefonu się nie udał. Spróbuj jeszcze raz – do tego nie potrzeba zasięgu.",
+      retry: "Ponów",
     },
     note: {
       /** TalkBack for the short card line „Kolizja · S2 od 02:00”. */
@@ -457,6 +462,11 @@ export const strings = {
       title: "Nie masz zapisanych miejsc",
       body: "Stań przy namiocie i naciśnij „Zapisz moją pozycję”. Kompas zaprowadzi Cię z powrotem, także bez zasięgu.",
     },
+    /** X-Stan: the saved places could not be read and none are in RAM. */
+    loadError: {
+      title: "Nie udało się wczytać miejsc",
+      body: "Odczyt zapisanych miejsc z telefonu się nie udał. Spróbuj jeszcze raz – do tego nie potrzeba zasięgu.",
+    },
     noLocation: {
       eyebrow: "Brak sygnału GPS",
       title: "Nie widzę twojej pozycji",
@@ -480,6 +490,8 @@ export const strings = {
     },
     guide: {
       back: "Miejsca",
+      /** Whole-screen state title (X-Stan) while the target is not known yet. */
+      screenTitle: "Prowadzenie",
       eyebrow: "Prowadzenie do",
       /** E07b: the tent is titled „Twój namiot”, its name goes to the line under the distance. */
       tentTitle: "Twój namiot",
@@ -488,6 +500,9 @@ export const strings = {
       notFoundEyebrow: "Prowadzenie",
       notFoundTitle: "Nie ma takiego miejsca",
       notFoundBody: "Miejsce zostało usunięte. Wróć do listy i wybierz inne.",
+      loadErrorTitle: "Nie udało się otworzyć prowadzenia",
+      loadErrorBody: "Odczyt zapisanych miejsc z telefonu się nie udał. Spróbuj jeszcze raz – do tego nie potrzeba zasięgu.",
+      retry: "Ponów",
     },
     /** C06 · CompassArrow – texts inside and under the ring. */
     compass: {
@@ -585,6 +600,12 @@ export const strings = {
       heading: "Tego koncertu nie ma",
       body: "Mógł zostać odwołany. Odśwież dane przy zasięgu.",
       back: "Wróć do planu",
+    },
+    /** Line-up read failed: the concert may exist, it just could not be read. */
+    loadError: {
+      heading: "Nie udało się otworzyć koncertu",
+      body: "Odczyt line-upu z telefonu się nie udał. Spróbuj jeszcze raz albo wróć do planu.",
+      retry: "Ponów",
     },
     a11y: {
       /** „Wilga i Fale. Scena 1 Główna, teraz, 20:15 do 21:30, zostało 68 minut.” */

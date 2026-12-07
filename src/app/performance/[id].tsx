@@ -8,10 +8,10 @@ import { ConcertPass } from "@/components/ConcertPass";
 import { ConnectionBar } from "@/components/ConnectionBar";
 import { DistanceGauge } from "@/components/DistanceGauge";
 import { IconButton } from "@/components/IconButton";
-import { ScreenState } from "@/components/ScreenState";
+import { ScreenState, type ScreenStateKind } from "@/components/ScreenState";
 import { StatusTag } from "@/components/StatusTag";
 import { firstParam } from "@/hooks/tentRows";
-import { useConcertScreen } from "@/hooks/useConcertScreen";
+import { type ConcertScreen as ConcertScreenData, useConcertScreen } from "@/hooks/useConcertScreen";
 import { useConnectionBar } from "@/hooks/useConnectionBar";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -25,6 +25,37 @@ const goBack = (): void => {
   else router.replace("/");
 };
 
+/** X-Stan without a concert on screen: skeleton (after 300 ms), read error or unknown id. */
+function stateFor(screen: Exclude<ConcertScreenData, { status: "ready" }>): ScreenStateKind {
+  switch (screen.status) {
+    case "loading":
+      return { kind: "loading" };
+    case "loadError":
+      return {
+        kind: "message",
+        empty: {
+          kind: "loadError",
+          eyebrow: strings.screen.loadErrorEyebrow,
+          title: t.loadError.heading,
+          body: t.loadError.body,
+          primary: { label: t.loadError.retry, onPress: screen.retry, prominent: true },
+          secondary: { label: t.notFound.back, onPress: goBack },
+        },
+      };
+    case "notFound":
+      return {
+        kind: "message",
+        empty: {
+          kind: "loadError",
+          eyebrow: t.notFound.eyebrow,
+          title: t.notFound.heading,
+          body: t.notFound.body,
+          primary: { label: t.notFound.back, onPress: goBack },
+        },
+      };
+  }
+}
+
 /** S05 · Karta koncertu – pass, distance to the stage, plan toggle and check-in (modal). */
 export default function ConcertScreen() {
   // Typed routes say string, but without .expo/types (CI) the param is string | string[] | undefined.
@@ -36,28 +67,11 @@ export default function ConcertScreen() {
   const c = theme.colors;
   const background = { backgroundColor: c.background };
 
-  if (screen.status === "loading") {
-    // Local data: no spinner, just the background until the line-up is read.
-    return <SafeAreaView edges={["top", "bottom"]} style={[styles.screen, background]} />;
-  }
-
-  if (screen.status === "notFound") {
+  if (screen.status !== "ready") {
     return (
       <SafeAreaView edges={["top", "bottom"]} style={[styles.screen, background]}>
         <View style={styles.fill}>
-          <ScreenState
-            title={t.notFound.title}
-            state={{
-              kind: "message",
-              empty: {
-                kind: "loadError",
-                eyebrow: t.notFound.eyebrow,
-                title: t.notFound.heading,
-                body: t.notFound.body,
-                primary: { label: t.notFound.back, onPress: goBack },
-              },
-            }}
-          />
+          <ScreenState title={t.notFound.title} state={stateFor(screen)} />
         </View>
         <ConnectionBar {...bar} />
       </SafeAreaView>

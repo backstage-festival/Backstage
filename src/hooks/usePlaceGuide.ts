@@ -1,10 +1,10 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
-import { selectPlace, usePlacesStore } from "@/store";
-import type { LoadStatus } from "@/store/optimistic";
+import { placesStore, selectPlace, usePlacesStore } from "@/store";
 import { strings } from "@/strings";
 import type { CompassArrowProps } from "@/types/components";
 
+import { guideStatusOf } from "./screenStatus";
 import {
   arrowAngle,
   bearingBetween,
@@ -16,6 +16,7 @@ import {
   walkMinutes,
 } from "./tentRows";
 import { MOCK_GPS_ACCURACY_M, useHeading, usePosition } from "./useLocation";
+import { useSession } from "./useSession";
 import { useThrottledA11yLabel } from "./useThrottledA11yLabel";
 import { usePlacesLoader } from "./useTentScreen";
 
@@ -24,18 +25,20 @@ const t = strings.tent;
 export type PlaceGuide =
   | { readonly status: "loading" }
   | { readonly status: "notFound" }
+  /** Saved places could not be read – „Ponów” reads them again. */
+  | { readonly status: "loadError"; readonly retry: () => void }
   /** No location permission – „Otwórz ustawienia” / „Spróbuj ponownie”. */
   | { readonly status: "noPermission"; readonly retry: () => void }
   /** title: „Twój namiot” for the tent (E07b), otherwise the place name. */
   | { readonly status: "ready"; readonly title: string; readonly compass: CompassArrowProps };
 
-const isLoading = (status: LoadStatus) => status === "idle" || status === "loading";
 /** Selector for a missing route param – no place, without searching the store. */
 const noPlace = (): null => null;
 
 /** The only place the 07b screen reads stores and sensors. */
 export function usePlaceGuide(placeId: string | null): PlaceGuide {
   usePlacesLoader();
+  const { userId } = useSession();
   const place = usePlacesStore(useMemo(() => (placeId === null ? noPlace : selectPlace(placeId)), [placeId]));
   const loadStatus = usePlacesStore((state) => state.loadStatus);
   const { position, permission, retry } = usePosition();
@@ -67,10 +70,16 @@ export function usePlaceGuide(placeId: string | null): PlaceGuide {
     view?.hasDistance ?? false,
   );
 
-  // No id in the route: nothing to wait for.
-  if (placeId === null) return { status: "notFound" };
-  if (view === null) return isLoading(loadStatus) ? { status: "loading" } : { status: "notFound" };
-  if (permission === "denied") return { status: "noPermission", retry };
+  const reloadPlaces = useCallback(() => {
+    void placesStore.getState().load(userId);
+  }, [userId]);
+
+  const status = guideStatusOf({ id: placeId, found: view !== null, loadStatus, permissionDenied: permission === "denied" });
+  if (status === "loadError") return { status, retry: reloadPlaces };
+  if (status === "noPermission") return { status, retry };
+  if (status !== "ready") return { status };
+  // Narrowing only: „ready” means the place was found.
+  if (view === null) return { status: "notFound" };
   return {
     status: "ready",
     title: view.title,

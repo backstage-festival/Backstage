@@ -20,7 +20,7 @@ import { PerformanceCard } from "@/components/PerformanceCard";
 import { PlanNoteRow } from "@/components/PlanNoteRow";
 import { PlayedRow } from "@/components/PlayedRow";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { ScreenState } from "@/components/ScreenState";
+import { ScreenState, type ScreenStateKind } from "@/components/ScreenState";
 import { SectionHeader } from "@/components/SectionHeader";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { fromLayouts } from "@/hooks/fixedRowLayout";
@@ -284,6 +284,38 @@ function DevFailNextWrite({ style }: { style: StyleProp<TextStyle> }) {
 /* Screen                                                               */
 /* ------------------------------------------------------------------ */
 
+/** X-Stan for S04 without a line-up on screen: skeleton, read error („Ponów”) or no line-up („Przygotuj się”). */
+function planStateFor(plan: PlanScreenData): ScreenStateKind {
+  const e = strings.planScreen.empty;
+  switch (plan.status) {
+    case "loadError":
+      return {
+        kind: "message",
+        empty: {
+          kind: "loadError",
+          eyebrow: strings.screen.loadErrorEyebrow,
+          title: e.loadErrorTitle,
+          body: e.loadErrorBody,
+          primary: { label: e.retry, onPress: plan.reload, prominent: true },
+        },
+      };
+    case "noLineup":
+      return {
+        kind: "message",
+        empty: {
+          kind: "noData",
+          eyebrow: e.noLineupEyebrow,
+          title: e.noLineupTitle,
+          body: e.noLineupBody,
+          primary: { label: strings.planScreen.prepare, onPress: goToPrepare },
+        },
+      };
+    case "loading":
+    case "ready":
+      return { kind: "loading" };
+  }
+}
+
 /** S04 · Plan – line-up of the day with „Mój plan”, TERAZ pass and the leave-now slot. */
 export default function PlanScreen() {
   const { theme } = useTheme();
@@ -333,20 +365,7 @@ export default function PlanScreen() {
       <SafeAreaView edges={["top"]} style={[styles.screen, background]}>
         <ScreenState
           title={strings.planScreen.title}
-          state={
-            plan.status === "loading"
-              ? { kind: "loading" }
-              : {
-                  kind: "message",
-                  empty: {
-                    kind: "noData",
-                    eyebrow: strings.planScreen.empty.noLineupEyebrow,
-                    title: strings.planScreen.empty.noLineupTitle,
-                    body: strings.planScreen.empty.noLineupBody,
-                    primary: { label: strings.planScreen.prepare, onPress: goToPrepare },
-                  },
-                }
-          }
+          state={planStateFor(plan)}
         />
       </SafeAreaView>
     );
