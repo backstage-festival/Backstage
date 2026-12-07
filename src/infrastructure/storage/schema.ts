@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const SCHEMA_V1 = `
 CREATE TABLE IF NOT EXISTS events (
@@ -179,4 +179,10 @@ INSERT OR IGNORE INTO badges (id, code, name, description, icon, goal) VALUES
   ('night_owl', 'night_owl', 'Nocny marek', 'Bądź na koncercie po północy', 'moon', 1),
   ('all_three_days', 'all_three_days', 'Wszystkie 3 dni', 'Zrób check-in w każdym dniu festiwalu', 'calendar', 3),
   ('three_stages', 'three_stages', 'Trzy sceny', 'Zrób check-in na trzech różnych scenach', 'stage', 3);
+`;
+
+/** v3: S10 settings that v1 could not store – snooze length and "follow the system" for reduce motion. */
+export const SCHEMA_V3 = `
+ALTER TABLE user_settings ADD COLUMN snooze_minutes INTEGER NOT NULL DEFAULT 5 CHECK (snooze_minutes IN (5, 10, 15));
+ALTER TABLE user_settings ADD COLUMN reduce_motion_follows_system INTEGER NOT NULL DEFAULT 1 CHECK (reduce_motion_follows_system IN (0, 1));
 `;
