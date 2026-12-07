@@ -1,12 +1,14 @@
 import { memo, useCallback, useMemo } from "react";
 import { type AccessibilityActionEvent, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { size, spacing, textStyle } from "@/theme/theme";
 import type { SavedPlaceItemProps } from "@/types/components";
 
 import { Button } from "./Button";
+import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { PASS_CONTENT_LEFT, PassFrame } from "./PassFrame";
@@ -135,6 +137,7 @@ function PlaceRow(props: SavedPlaceItemProps) {
   const { theme, level } = useTheme();
   const c = theme.colors;
   const actions = usePlaceActions(props);
+  const focus = useFocusRing();
   const open = useCallback(() => onPress(id), [onPress, id]);
   const more = useCallback(() => onMore(id), [onMore, id]);
   const stacked = level === 2;
@@ -175,6 +178,8 @@ function PlaceRow(props: SavedPlaceItemProps) {
     <Pressable
       testID={testID}
       onPress={open}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       disabled={pending}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
@@ -208,6 +213,7 @@ function PlaceRow(props: SavedPlaceItemProps) {
           {trailing}
         </>
       )}
+      <FocusRing visible={focus.focused} radius={0} placement="list" />
     </Pressable>
   );
 }

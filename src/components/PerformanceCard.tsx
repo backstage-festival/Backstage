@@ -1,11 +1,13 @@
 import { memo, useCallback, useState } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle, type TextLevel, type Theme } from "@/theme/theme";
 import type { PerformanceCardProps, StageId } from "@/types/components";
 
+import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { usePressScale } from "./motion";
@@ -103,11 +105,14 @@ function WidePlanToggle({
   const c = theme.colors;
   const { scale, onPressIn, onPressOut } = usePressScale();
   const foreground = inPlan ? c.textOnLaminate : c.textPrimary;
+  const focus = useFocusRing();
   return (
     <Pressable
       onPress={onPress}
       onPressIn={onPressIn}
       onPressOut={onPressOut}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
@@ -127,6 +132,7 @@ function WidePlanToggle({
           {inPlan ? strings.plan.inPlan : strings.plan.addToPlan}
         </Text>
       </Animated.View>
+      <FocusRing visible={focus.focused} />
     </Pressable>
   );
 }
@@ -160,6 +166,7 @@ function PerformanceCardBase({
   const showStatus = state === "conflict" && statusLine !== undefined;
   const n = stageNumber(stage);
 
+  const focus = useFocusRing();
   const handlePress = useCallback(() => onPress(id), [onPress, id]);
   const handleToggle = useCallback(() => onTogglePlan(id), [onTogglePlan, id]);
   const handlePressIn = useCallback(() => {
@@ -208,6 +215,8 @@ function PerformanceCardBase({
             onPress={handlePress}
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
+            onFocus={focus.onFocus}
+            onBlur={focus.onBlur}
             accessible
             accessibilityRole="button"
             accessibilityLabel={rowLabel}
@@ -232,6 +241,8 @@ function PerformanceCardBase({
               <StageRow stage={stage} stageName={stageName} played={played} inPlan={inPlan} theme={theme} level={level} />
               {statusTag}
             </View>
+            {/* Row in a list: outside left / right, inside top / bottom (next row, separator). */}
+            <FocusRing visible={focus.focused} radius={0} placement="list" />
           </Pressable>
           {played || !showPlanToggle ? null : (
             <IconButton
@@ -252,6 +263,8 @@ function PerformanceCardBase({
             onPress={handlePress}
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
+            onFocus={focus.onFocus}
+            onBlur={focus.onBlur}
             accessible
             accessibilityRole="button"
             accessibilityLabel={rowLabel}
@@ -265,6 +278,7 @@ function PerformanceCardBase({
             </Text>
             <StageRow stage={stage} stageName={stageName} played={played} inPlan={inPlan} theme={theme} level={level} />
             {statusTag}
+            <FocusRing visible={focus.focused} radius={0} placement="list" />
           </Pressable>
           {played || !showPlanToggle ? null : (
             <WidePlanToggle

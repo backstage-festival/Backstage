@@ -229,6 +229,7 @@ export default function TentScreen() {
         body={t.confirm.body}
         cancelLabel={t.confirm.keep}
         confirmLabel={t.confirm.delete}
+        confirmAccessibilityLabel={t.a11y.deletePlace(screen.confirm?.label ?? "")}
         onCancel={screen.cancelDelete}
         onConfirm={screen.confirmDelete}
       />

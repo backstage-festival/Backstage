@@ -1,6 +1,8 @@
+import { FocusRing } from "./FocusRing";
 import { memo, useCallback } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle, type TextLevel, type Theme } from "@/theme/theme";
 import type { RadioGroupProps, RadioOption } from "@/types/components";
@@ -20,9 +22,12 @@ interface RadioRowProps<T extends string> {
 function RadioRowBase<T extends string>({ option, checked, theme, level, onPress }: RadioRowProps<T>) {
   const c = theme.colors;
   const handlePress = useCallback(() => onPress(option.value), [onPress, option.value]);
+  const focus = useFocusRing();
   return (
     <Pressable
       onPress={handlePress}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       accessibilityRole="radio"
       accessibilityLabel={option.label}
       accessibilityHint={option.description}
@@ -52,6 +57,7 @@ function RadioRowBase<T extends string>({ option, checked, theme, level, onPress
           </Text>
         ) : null}
       </View>
+      <FocusRing visible={focus.focused} radius={0} placement="list" />
     </Pressable>
   );
 }

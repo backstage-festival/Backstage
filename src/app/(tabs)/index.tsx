@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { EmptyState } from "@/components/EmptyState";
+import { FocusRing } from "@/components/FocusRing";
 import { LeaveNowAlert } from "@/components/LeaveNowAlert";
 import type { NowPassData } from "@/components/mappers";
 import { NowPass } from "@/components/NowPass";
@@ -26,6 +27,7 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { fromLayouts } from "@/hooks/fixedRowLayout";
 import { type PlanFilters, type PlanNote, type PlanRow, type PlanScope, planRowHeight, rowLayouts } from "@/hooks/planRows";
 import { useFixedRowLayout } from "@/hooks/useFixedRowLayout";
+import { useFocusRing } from "@/hooks/useFocusRing";
 import type { LeaveNowAlertData } from "@/hooks/useLeaveNowAlert";
 import { type PlanScreen as PlanScreenData, usePlanScreen } from "@/hooks/usePlanScreen";
 import { failNextWrite, getMockPosition, type MockPositionTarget, setMockPosition } from "@/mocks/mockStoreDeps";
@@ -259,9 +261,12 @@ function DevPositionSwitch({ style }: { style: StyleProp<TextStyle> }) {
     setTarget(next);
   }, []);
   const where = devPositionLabel(target);
+  const focus = useFocusRing();
   return (
     <Pressable
       onPress={toggle}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       accessibilityRole="button"
       accessibilityHint={strings.planScreen.devPositionHint}
       hitSlop={hitSlopFor(size.touchMin, Number(textStyle("label", level).lineHeight))}
@@ -269,6 +274,7 @@ function DevPositionSwitch({ style }: { style: StyleProp<TextStyle> }) {
       <Text allowFontScaling={false} style={style}>
         {strings.planScreen.devPosition(where)}
       </Text>
+      <FocusRing visible={focus.focused} />
     </Pressable>
   );
 }
@@ -279,9 +285,12 @@ function DevPositionSwitch({ style }: { style: StyleProp<TextStyle> }) {
  */
 function DevFailNextWrite({ style }: { style: StyleProp<TextStyle> }) {
   const { level } = useTheme();
+  const focus = useFocusRing();
   return (
     <Pressable
       onPress={failNextWrite}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       accessibilityRole="button"
       accessibilityHint={strings.planScreen.devFailNextWriteHint}
       hitSlop={hitSlopFor(size.touchMin, Number(textStyle("label", level).lineHeight))}
@@ -289,6 +298,7 @@ function DevFailNextWrite({ style }: { style: StyleProp<TextStyle> }) {
       <Text allowFontScaling={false} style={style}>
         {strings.planScreen.devFailNextWrite}
       </Text>
+      <FocusRing visible={focus.focused} />
     </Pressable>
   );
 }

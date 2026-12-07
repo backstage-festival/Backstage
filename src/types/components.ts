@@ -189,6 +189,11 @@ export interface ButtonProps {
   width: "fill" | "hug";
   /** Read by TalkBack; when disabled without disabledReason it carries the reason (no visible text). */
   accessibilityHint?: string;
+  /**
+   * TalkBack label when the visible word is not enough – C09 destructive:
+   * verb + object („Usuń Parking P2” for a visible „Usuń”). Default: label.
+   */
+  accessibilityLabel?: string;
   /** link only: underlined label (S01). */
   underline?: boolean;
   /** Toggle that is on (S05 „W planie”): read as „wybrany”; secondary on dark gets the laminate fill. */
@@ -450,6 +455,8 @@ export interface ConfirmDialogProps {
   /** Safe choice – gets the default TalkBack focus („Zostaw”). */
   cancelLabel: string;
   confirmLabel: string; // destructive
+  /** C09 destructive: TalkBack label verb + object („Usuń Parking P2”); default confirmLabel. */
+  confirmAccessibilityLabel?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }

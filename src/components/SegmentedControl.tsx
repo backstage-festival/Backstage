@@ -1,6 +1,8 @@
+import { FocusRing } from "./FocusRing";
 import { memo, useCallback } from "react";
 import { Pressable, StyleSheet, Text, View, type DimensionValue, type StyleProp, type ViewStyle } from "react-native";
 
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle, type TextLevel, type Theme } from "@/theme/theme";
 import type { SegmentedControlProps, SegmentedOption } from "@/types/components";
@@ -27,6 +29,7 @@ interface SegmentProps<T extends string> {
 function SegmentBase<T extends string>({ option, selected, single, tab, look, theme, level, onPress }: SegmentProps<T>) {
   const c = theme.colors;
   const handlePress = useCallback(() => onPress(option.value), [onPress, option.value]);
+  const focus = useFocusRing();
   const joined = look === "joined";
   const foreground = selected ? c.textOnLaminate : joined ? c.textSecondary : c.textPrimary;
 
@@ -56,6 +59,8 @@ function SegmentBase<T extends string>({ option, selected, single, tab, look, th
   return (
     <Pressable
       onPress={handlePress}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       accessibilityRole={tab ? "tab" : single ? "radio" : "button"}
       accessibilityLabel={option.accessibilityLabel ?? option.label}
       accessibilityState={single && !tab ? { checked: selected } : { selected }}
@@ -69,6 +74,12 @@ function SegmentBase<T extends string>({ option, selected, single, tab, look, th
           {option.sublabel}
         </Text>
       ) : null}
+      {/* dayTabs stand apart (gap 8): C09 outside. Joined / chips clip (overflow hidden), stage toggles touch: inside. */}
+      <FocusRing
+        visible={focus.focused}
+        radius={look === "dayTabs" || look === "stageToggles" ? radius.button : 0}
+        placement={look === "dayTabs" ? "outside" : "inside"}
+      />
     </Pressable>
   );
 }

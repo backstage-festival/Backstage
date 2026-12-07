@@ -145,6 +145,8 @@ export const strings = {
       sendAnywayHint: "Wysyła wiadomość, mimo że jest stara",
       retryHint: "Wysyła wiadomość jeszcze raz",
       deleteHint: "Usuwa wiadomość",
+      /** C09 destructive: verb + object for the visible „Usuń”. */
+      deleteLabel: "Usuń wiadomość",
       announceSent: "Wiadomość wysłana",
       announceFailed: "Nie wysłano wiadomości",
       newMessage: (sender: string) => `Nowa wiadomość od ${sender}`,
@@ -192,6 +194,13 @@ export const strings = {
   },
 
   /** X-Stan · shared loading state */
+  /** C10 · TabBar – TalkBack (titles stay in the tabs layout). */
+  tabs: {
+    navigation: "Główna nawigacja",
+    /** „Ekipa, 3 z 5” – no „karta”: TalkBack adds the role word itself (role „tab”). */
+    tab: (title: string, position: number, total: number) => `${title}, ${position} z ${total}`,
+  },
+
   screen: {
     loading: "Wczytuję dane z telefonu…",
     /** X-Stan loadError eyebrow (Plan, karta koncertu, Prowadzenie, Namiot) – never repeats the title. */
@@ -538,6 +547,8 @@ export const strings = {
       moreHint: "Zmiana nazwy albo usunięcie",
       deleteAction: "Usuń",
       renameAction: "Zmień nazwę",
+      /** C09 destructive: verb + object – „Usuń Parking P2” for the visible „Usuń”. */
+      deletePlace: (label: string) => `Usuń ${label}`,
       saveHint: "Zapisuje miejsce, w którym stoisz. Działa bez zasięgu.",
       guideHint: "Otwiera prowadzenie kompasem",
       /** C06 */

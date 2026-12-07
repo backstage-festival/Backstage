@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef } from "react";
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, Vibration, View } from "react-native";
 
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { motion, radius, size, spacing, textStyle, type TextLevel, type Theme } from "@/theme/theme";
 import type { LeaveNowAlertProps } from "@/types/components";
 
 import { Button } from "./Button";
+import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
 import { usePulse, useReduceMotion } from "./motion";
 import { LEAVE_NOW_VIBRATION_PATTERN, shouldVibrateOnAppear } from "./motionRules";
@@ -50,9 +52,12 @@ function AlertAction({
 }) {
   const c = theme.colors;
   const color = disabled ? c.accentPressed : c.textOnAccent;
+  const focus = useFocusRing();
   return (
     <Pressable
       onPress={onPress}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
@@ -68,6 +73,7 @@ function AlertAction({
       <Text allowFontScaling={false} style={[textStyle("button", level), { color }]}>
         {label}
       </Text>
+      <FocusRing visible={focus.focused} />
     </Pressable>
   );
 }
@@ -114,6 +120,7 @@ export function LeaveNowAlert({
     [pulse],
   );
   const vibrated = useRef(false);
+  const muteFocus = useFocusRing();
 
   useEffect(() => {
     // Board A: one vibration per alert instead of the pulse. Runs again when the
@@ -174,12 +181,15 @@ export function LeaveNowAlert({
         {wide || preview ? null : (
           <Pressable
             onPress={onMute}
+            onFocus={muteFocus.onFocus}
+            onBlur={muteFocus.onBlur}
             accessibilityRole="button"
             accessibilityLabel={strings.leaveNow.a11y.mute}
             accessibilityHint={strings.leaveNow.a11y.muteHint}
             style={styles.muteIcon}
           >
             <Icon name="bellOff" size={size.icon} color={c.textOnAccent} />
+            <FocusRing visible={muteFocus.focused} />
           </Pressable>
         )}
       </View>

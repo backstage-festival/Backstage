@@ -1,10 +1,12 @@
 import { memo, useCallback } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle } from "@/theme/theme";
 import type { SettingSwitchProps } from "@/types/components";
 
+import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
 
 /** Switch track 52 × 32, square thumb 24 (E11; no animation – the thumb jumps, H03-safe). */
@@ -21,11 +23,14 @@ function SettingSwitchBase({ title, description, value, onValueChange, testID }:
   const { theme, level } = useTheme();
   const c = theme.colors;
   const toggle = useCallback(() => onValueChange(!value), [onValueChange, value]);
+  const focus = useFocusRing();
 
   return (
     <Pressable
       testID={testID}
       onPress={toggle}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       accessibilityRole="switch"
       accessibilityLabel={title}
       accessibilityHint={description}
@@ -59,6 +64,7 @@ function SettingSwitchBase({ title, description, value, onValueChange, testID }:
           {value ? <Icon name="inPlan" size={THUMB_ICON} color={c.accent} /> : null}
         </View>
       </View>
+      <FocusRing visible={focus.focused} radius={0} placement="list" />
     </Pressable>
   );
 }

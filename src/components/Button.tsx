@@ -6,6 +6,9 @@ import { radius, size, spacing, textStyle, type ColorTokens, type Theme } from "
 import type { IconName } from "@/types/components";
 import type { ButtonProps, ButtonSurface, ButtonVariant } from "@/types/components";
 
+import { useFocusRing } from "@/hooks/useFocusRing";
+
+import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
 import { usePressScale } from "./motion";
 
@@ -146,12 +149,14 @@ export function Button({
   disabledReason,
   width,
   accessibilityHint,
+  accessibilityLabel,
   underline = false,
   selected,
   onPress,
 }: ButtonElementProps) {
   const { theme, level } = useTheme();
   const { scale, onPressIn, onPressOut } = usePressScale();
+  const focus = useFocusRing();
   const colors = buttonColors(theme, variant, surface, disabled, selected === true);
   const iconName = icon ?? (variant === "destructive" ? "close" : undefined);
   const fill = width === "fill";
@@ -167,52 +172,59 @@ export function Button({
         onPress={onPress}
         onPressIn={onPressIn}
         onPressOut={onPressOut}
+        onFocus={focus.onFocus}
+        onBlur={focus.onBlur}
         disabled={disabled}
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={accessibilityLabel ?? label}
         accessibilityHint={disabled ? (disabledReason ?? accessibilityHint) : accessibilityHint}
         accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}
         {...(link ? { hitSlop: linkHitSlop(Number(labelStyle.lineHeight)) } : null)}
       >
         {({ pressed }) => (
-          <Animated.View
-            style={[
-              link ? styles.linkBody : styles.body,
-              {
-                minHeight: link ? undefined : size.button[level],
-                backgroundColor: pressed ? colors.backgroundPressed : colors.background,
-                borderColor: colors.border ?? "transparent",
-                borderWidth: colors.borderWidth,
-                transform: [{ scale }],
-              },
-            ]}
-          >
-            {leading && iconName ? (
-              <Icon name={iconName} size={iconSize} color={pressed && link ? theme.colors.textPrimary : colors.foreground} />
-            ) : null}
-            <Text
-              allowFontScaling={false}
-              // No hyphenation: S10 preview broke „Prowadź” into „Prowad-ź”.
-              android_hyphenationFrequency="none"
-              textBreakStrategy="simple"
+          <>
+            <Animated.View
               style={[
-                labelStyle,
-                link ? styles.linkLabel : styles.label,
-                { color: pressed && link ? theme.colors.textPrimary : colors.foreground },
-                underline && link ? styles.underline : null,
+                link ? styles.linkBody : styles.body,
+                {
+                  minHeight: link ? undefined : size.button[level],
+                  backgroundColor: pressed ? colors.backgroundPressed : colors.background,
+                  borderColor: colors.border ?? "transparent",
+                  borderWidth: colors.borderWidth,
+                  transform: [{ scale }],
+                },
               ]}
             >
-              {label}
-            </Text>
-            {!leading && iconName ? (
-              <Icon name={iconName} size={iconSize} color={colors.foreground} />
-            ) : null}
-          </Animated.View>
+              {leading && iconName ? (
+                <Icon name={iconName} size={iconSize} color={pressed && link ? theme.colors.textPrimary : colors.foreground} />
+              ) : null}
+              <Text
+                allowFontScaling={false}
+                // No hyphenation: S10 preview broke „Prowadź” into „Prowad-ź”.
+                android_hyphenationFrequency="none"
+                textBreakStrategy="simple"
+                style={[
+                  labelStyle,
+                  link ? styles.linkLabel : styles.label,
+                  { color: pressed && link ? theme.colors.textPrimary : colors.foreground },
+                  underline && link ? styles.underline : null,
+                ]}
+              >
+                {label}
+              </Text>
+              {!leading && iconName ? (
+                <Icon name={iconName} size={iconSize} color={colors.foreground} />
+              ) : null}
+            </Animated.View>
+            <FocusRing visible={focus.focused} />
+          </>
         )}
       </Pressable>
       {disabled && disabledReason ? (
+        // C09 / C12: the reason is the button's hint, read right after it – the visible line is not a second stop.
         <Text
           allowFontScaling={false}
+          importantForAccessibility="no"
           style={[textStyle("bodyS", level), styles.reason, { color: theme.colors.textSecondary }]}
         >
           {disabledReason}

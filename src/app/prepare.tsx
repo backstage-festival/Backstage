@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
 import { ConnectionBar } from "@/components/ConnectionBar";
 import { DatasetRow } from "@/components/DatasetRow";
+import { FocusRing } from "@/components/FocusRing";
 import { Icon } from "@/components/Icon";
 import { IconButton } from "@/components/IconButton";
 import { PASS_CONTENT_LEFT, PassFrame } from "@/components/PassFrame";
@@ -19,6 +20,7 @@ import {
   type SummaryBarTone,
 } from "@/hooks/prepareRows";
 import { useConnectionBar } from "@/hooks/useConnectionBar";
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { type PrepareScreen as PrepareScreenData, usePrepareScreen } from "@/hooks/usePrepareScreen";
 // TEMP until #32: dev panel switches.
 import {
@@ -205,11 +207,14 @@ const DEV_FAST_STEP_MS = 200;
 function DevButton({ label, accessibilityLabel, onPress }: { label: string; accessibilityLabel: string; onPress: () => void }) {
   const { theme, level } = useTheme();
   const c = theme.colors;
+  const focus = useFocusRing();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       style={({ pressed }) => [
         styles.devButton,
         {
@@ -222,6 +227,7 @@ function DevButton({ label, accessibilityLabel, onPress }: { label: string; acce
       <Text allowFontScaling={false} style={[textStyle("label", level), { color: c.textPrimary }]}>
         {label}
       </Text>
+      <FocusRing visible={focus.focused} />
     </Pressable>
   );
 }
