@@ -4,9 +4,7 @@ import WebView, { type WebViewMessageEvent } from "react-native-webview";
 
 import type { BoundingBox, Coordinates } from "../../domain/entities/common";
 import { buildInjectedCommand, parseMapEvent, type MapMarker } from "./mapMessages";
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const MAP_HTML_SOURCE = require("../../../assets/map/map.html");
+import { MAP_HTML } from "./mapHtml.generated";
 
 export interface MapViewProps {
   markers: readonly MapMarker[];
@@ -72,7 +70,7 @@ export function MapView({
     <View style={styles.container} testID={testID}>
       <WebView
         ref={webViewRef}
-        source={MAP_HTML_SOURCE}
+        source={{ html: MAP_HTML }}
         originWhitelist={["*"]}
         onMessage={handleMessage}
         style={styles.webview}

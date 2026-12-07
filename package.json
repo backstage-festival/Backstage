@@ -50,7 +50,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "jest"
+    "test": "jest",
+    "bundle-map": "node scripts/bundle-map-html.mjs"
   },
   "jest": {
     "preset": "jest-expo"
