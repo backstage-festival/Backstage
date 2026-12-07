@@ -1,4 +1,3 @@
-import { Redirect } from "expo-router";
 import {
   BottomTabBar,
   Tabs,
@@ -8,7 +7,6 @@ import { View } from "react-native";
 
 import { ConnectionBar } from "@/components/ConnectionBar";
 import { useConnectionBar, useLineupLoader } from "@/hooks/useConnectionBar";
-import { selectIsSignedIn, useAuthStore } from "@/store";
 import { useTheme } from "@/theme/ThemeProvider";
 
 function TabBarWithConnection(props: BottomTabBarProps) {
@@ -24,9 +22,6 @@ function TabBarWithConnection(props: BottomTabBarProps) {
 
 export default function TabsLayout() {
   useLineupLoader();
-  const signedIn = useAuthStore(selectIsSignedIn);
-  // Real data needs a real user: every user row in SQLite references users(id).
-  if (!signedIn) return <Redirect href="/login" />;
   return (
     <Tabs
       backBehavior="initialRoute"
