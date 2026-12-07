@@ -28,6 +28,7 @@ import { fromLayouts } from "@/hooks/fixedRowLayout";
 import { type PlanFilters, type PlanNote, type PlanRow, type PlanScope, planRowHeight, rowLayouts } from "@/hooks/planRows";
 import { useFixedRowLayout } from "@/hooks/useFixedRowLayout";
 import { useFocusRing } from "@/hooks/useFocusRing";
+import { useScrollTopOnLevelChange } from "@/hooks/useScrollTopOnLevelChange";
 import type { LeaveNowAlertData } from "@/hooks/useLeaveNowAlert";
 import { type PlanScreen as PlanScreenData, usePlanScreen } from "@/hooks/usePlanScreen";
 import { failNextWrite, getMockPosition, type MockPositionTarget, setMockPosition } from "@/mocks/mockStoreDeps";
@@ -380,6 +381,8 @@ export default function PlanScreen() {
   // L-Listy: fixed heights at 100 % text only; at 150 / 200 % rows wrap.
   const rowAt = useMemo(() => fromLayouts(rowLayouts(plan.rows, planRowHeight)), [plan.rows]);
   const { onHeaderLayout, getItemLayout } = useFixedRowLayout<PlanRow>(rowAt, LIST_PADDING_TOP);
+  // Text level changed (S10) → back to the top. The TERAZ pass is in the list header, so it is there too.
+  const listRef = useScrollTopOnLevelChange<FlatList<PlanRow>>();
 
   const background = { backgroundColor: theme.colors.background };
 
@@ -397,6 +400,7 @@ export default function PlanScreen() {
   return (
     <SafeAreaView edges={["top"]} style={[styles.screen, background]}>
       <FlatList
+        ref={listRef}
         data={plan.rows}
         keyExtractor={keyOf}
         renderItem={renderItem}

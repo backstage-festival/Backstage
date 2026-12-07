@@ -14,6 +14,7 @@ import { rowLayouts } from "@/hooks/planRows";
 import { type ReturnRow, returnRowHeight, type StopHeaderData } from "@/hooks/returnRows";
 import { useFixedRowLayout } from "@/hooks/useFixedRowLayout";
 import { type ReturnScreen as ReturnScreenData, useReturnScreen } from "@/hooks/useReturnScreen";
+import { useScrollTopOnLevelChange } from "@/hooks/useScrollTopOnLevelChange";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { spacing } from "@/theme/theme";
@@ -105,6 +106,7 @@ export default function ReturnScreen() {
   // L-Listy: fixed heights at 100 % text only; at 150 / 200 % rows wrap.
   const rowAt = useMemo(() => fromLayouts(rowLayouts(screen.rows, returnRowHeight)), [screen.rows]);
   const { onHeaderLayout, getItemLayout } = useFixedRowLayout<ReturnRow>(rowAt, LIST_PADDING_TOP);
+  const listRef = useScrollTopOnLevelChange<FlatList<ReturnRow>>();
 
   const background = { backgroundColor: theme.colors.background };
   const tag = <DataAgeTag label={screen.asOfLabel} stale={screen.isStale} />;
@@ -121,6 +123,7 @@ export default function ReturnScreen() {
   return (
     <SafeAreaView edges={["top"]} style={[styles.screen, background]}>
       <FlatList
+        ref={listRef}
         data={screen.rows}
         keyExtractor={keyOf}
         renderItem={renderItem}
