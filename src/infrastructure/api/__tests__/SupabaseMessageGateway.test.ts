@@ -181,7 +181,7 @@ describe("SupabaseMessageGateway.fetchForCrew", () => {
     expect(all.filters).toEqual([{ method: "eq", column: "crew_id", value: "crew-1" }]);
     expect(newer.filters).toEqual([
       { method: "eq", column: "crew_id", value: "crew-1" },
-      { method: "gt", column: "created_at", value: "2027-08-13T18:00:00.000Z" },
+      { method: "gt", column: "sent_at", value: "2027-08-13T18:00:00.000Z" },
     ]);
   });
 
