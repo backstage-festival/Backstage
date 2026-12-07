@@ -41,6 +41,13 @@ export interface MessageData {
   readonly loadStatus: LoadStatus;
   /** Message ids with a write in flight (temporary `local-<n>` ids included). */
   readonly pendingIds: ReadonlySet<string>;
+  /**
+   * Message id → client key, for messages sent from this device. The key is the
+   * temporary `local-<n>` id and survives its swap for the id from
+   * QueueMessageUseCase, so a list key (and the bubble) stays the same.
+   * Messages without an entry use their id. Cleared with the crew.
+   */
+  readonly clientKeys: ReadonlyMap<string, string>;
   readonly syncing: boolean;
   readonly lastError: MessageError | null;
 }
@@ -65,11 +72,43 @@ const initialMessageData = (): MessageData => ({
   messages: [],
   loadStatus: "idle",
   pendingIds: new Set<string>(),
+  clientKeys: new Map<string, string>(),
   syncing: false,
   lastError: null,
 });
 
 const idOf = (message: OutboxMessage): string => message.id;
+
+/** `tempId`'s client key moves to `realId`; a missing entry is created. */
+function rekeyed(
+  keys: ReadonlyMap<string, string>,
+  tempId: string,
+  realId: string,
+): ReadonlyMap<string, string> {
+  const next = new Map(keys);
+  next.delete(tempId);
+  next.set(realId, keys.get(tempId) ?? tempId);
+  return next;
+}
+
+function withKey(
+  keys: ReadonlyMap<string, string>,
+  id: string,
+  key: string,
+): ReadonlyMap<string, string> {
+  if (keys.get(id) === key) return keys;
+  return new Map(keys).set(id, key);
+}
+
+function withoutKey(
+  keys: ReadonlyMap<string, string>,
+  id: string,
+): ReadonlyMap<string, string> {
+  if (!keys.has(id)) return keys;
+  const next = new Map(keys);
+  next.delete(id);
+  return next;
+}
 
 const byCreatedAt = (a: OutboxMessage, b: OutboxMessage): number =>
   Date.parse(a.createdAt) - Date.parse(b.createdAt);
@@ -103,6 +142,11 @@ export function createMessageStore(deps: MessageStoreDeps) {
       const loaded = await deps.loadMessages(crewId);
       if (token !== loadToken || get().crewId !== crewId) return false;
       const { messages, pendingIds } = get();
+      // clientKeys is left alone: a send in flight keeps its `local-<n>` entry
+      // (pendingIds), a send settled meanwhile is in settledIds under its real
+      // id, so the local copy – one entry, already re-keyed – wins over the
+      // loaded one. Entries are not pruned here: a message missing from this
+      // list may come back in the next one and must keep its key.
       set({
         messages: [
           ...mergePending(
@@ -175,7 +219,12 @@ export function createMessageStore(deps: MessageStoreDeps) {
       async load(crewId) {
         const token = ++loadToken;
         if (get().crewId !== crewId) {
-          set({ crewId, messages: [], pendingIds: new Set<string>() });
+          set({
+            crewId,
+            messages: [],
+            pendingIds: new Set<string>(),
+            clientKeys: new Map<string, string>(),
+          });
         }
         set({ loadStatus: "loading" });
         try {
@@ -212,6 +261,7 @@ export function createMessageStore(deps: MessageStoreDeps) {
         set((state) => ({
           messages: [...state.messages, optimistic],
           pendingIds: withId(state.pendingIds, tempId),
+          clientKeys: withKey(state.clientKeys, tempId, tempId),
           lastError: null,
         }));
 
@@ -229,6 +279,7 @@ export function createMessageStore(deps: MessageStoreDeps) {
               message.id === tempId ? queued : message,
             ),
             pendingIds: withoutId(state.pendingIds, tempId),
+            clientKeys: rekeyed(state.clientKeys, tempId, queued.id),
           }));
           void get().sync();
           return true;
@@ -237,6 +288,7 @@ export function createMessageStore(deps: MessageStoreDeps) {
           set((state) => ({
             messages: state.messages.filter((message) => message.id !== tempId),
             pendingIds: withoutId(state.pendingIds, tempId),
+            clientKeys: withoutKey(state.clientKeys, tempId),
             lastError: toSendError(error),
           }));
           return false;

@@ -180,6 +180,100 @@ describe("messageStore", () => {
     });
   });
 
+  describe("clientKeys", () => {
+    it("keeps the client key when local-<n> is swapped for the use case id", async () => {
+      const store = await setup();
+      const pending = deferred<OutboxMessage>();
+      deps.queueMessage.execute.mockReturnValueOnce(pending.promise);
+
+      const sending = store.getState().send("Hej", "user-1");
+      expect([...store.getState().clientKeys]).toEqual([["local-1", "local-1"]]);
+
+      pending.resolve(message("m-real", { createdAt: NOW }));
+      await sending;
+
+      expect([...store.getState().clientKeys]).toEqual([["m-real", "local-1"]]);
+    });
+
+    it("drops the entry when the send is rolled back", async () => {
+      const store = await setup([message("m1")]);
+      deps.queueMessage.execute.mockRejectedValueOnce(new Error("db"));
+
+      await store.getState().send("Hej", "user-1");
+
+      expect(store.getState().clientKeys.size).toBe(0);
+    });
+
+    it("keeps one message and one key when the send settles during load()", async () => {
+      const store = await setup();
+      const list = deferred<readonly OutboxMessage[]>();
+      deps.loadMessages.mockReturnValueOnce(list.promise);
+      const loading = store.getState().load("crew-1");
+      const queued = message("m-real", { createdAt: NOW });
+      deps.queueMessage.execute.mockResolvedValueOnce(queued);
+
+      await store.getState().send("Hej", "user-1");
+      // The stale list already has the queued message: it must not be doubled.
+      list.resolve([queued]);
+      await loading;
+
+      expect(store.getState().messages.map((m) => m.id)).toEqual(["m-real"]);
+      expect([...store.getState().clientKeys]).toEqual([["m-real", "local-1"]]);
+    });
+
+    it("keeps the local key when load() finishes while the send is in flight", async () => {
+      const store = await setup();
+      const list = deferred<readonly OutboxMessage[]>();
+      deps.loadMessages.mockReturnValueOnce(list.promise);
+      const queuedLater = deferred<OutboxMessage>();
+      deps.queueMessage.execute.mockReturnValueOnce(queuedLater.promise);
+
+      const loading = store.getState().load("crew-1");
+      const sending = store.getState().send("Hej", "user-1");
+      list.resolve([]);
+      await loading;
+      expect([...store.getState().clientKeys]).toEqual([["local-1", "local-1"]]);
+
+      queuedLater.resolve(message("m-real", { createdAt: NOW }));
+      await sending;
+      expect(store.getState().messages.map((m) => m.id)).toEqual(["m-real"]);
+      expect([...store.getState().clientKeys]).toEqual([["m-real", "local-1"]]);
+    });
+
+    it("is cleared by reset()", async () => {
+      const store = await setup();
+      deps.queueMessage.execute.mockResolvedValueOnce(message("m-real"));
+      await store.getState().send("Hej", "user-1");
+
+      store.getState().reset();
+
+      expect(store.getState().clientKeys.size).toBe(0);
+    });
+
+    it("is cleared by load() of another crew", async () => {
+      const store = await setup();
+      deps.queueMessage.execute.mockResolvedValueOnce(message("m-real"));
+      await store.getState().send("Hej", "user-1");
+      deps.loadMessages.mockResolvedValueOnce([]);
+
+      await store.getState().load("crew-2");
+
+      expect(store.getState().clientKeys.size).toBe(0);
+    });
+
+    it("survives a reload of the same crew", async () => {
+      const store = await setup();
+      const queued = message("m-real", { createdAt: NOW });
+      deps.queueMessage.execute.mockResolvedValueOnce(queued);
+      await store.getState().send("Hej", "user-1");
+      deps.loadMessages.mockResolvedValueOnce([queued]);
+
+      await store.getState().load("crew-1");
+
+      expect([...store.getState().clientKeys]).toEqual([["m-real", "local-1"]]);
+    });
+  });
+
   describe("retry", () => {
     const failed = message("m1", {
       attempts: MAX_AUTO_RETRY_ATTEMPTS,

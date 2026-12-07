@@ -36,6 +36,7 @@ export function useCrewScreen(): CrewScreen {
 
   const messages = useMessageStore((state) => state.messages);
   const pendingIds = useMessageStore((state) => state.pendingIds);
+  const clientKeys = useMessageStore((state) => state.clientKeys);
   const loadStatus = useMessageStore((state) => state.loadStatus);
   const load = useMessageStore((state) => state.load);
   const sendMessage = useMessageStore((state) => state.send);
@@ -51,12 +52,13 @@ export function useCrewScreen(): CrewScreen {
         messages,
         currentUserId: userId,
         pendingIds,
+        clientKeys,
         now,
         deliveryStateOf: selectDeliveryState,
         // TEMP: no display name yet (#71 Q10)
         senderName: strings.crewScreen.fallbackName,
       }),
-    [messages, userId, pendingIds, now],
+    [messages, userId, pendingIds, clientKeys, now],
   );
   const queuedCount = useMemo(() => selectQueuedCount({ messages }, now), [messages, now]);
 
