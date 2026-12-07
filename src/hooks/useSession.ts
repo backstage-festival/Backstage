@@ -1,4 +1,4 @@
-import { mockCrewId, mockCurrentUserId, mockEvent } from "@/mocks/mockData";
+import { DEMO_CREW_ID, FESTIVAL_EVENT_ID } from "@/config/festival";
 import { useAuthStore } from "@/store";
 
 export interface Session {
@@ -9,17 +9,14 @@ export interface Session {
 
 /**
  * Who is using the app and for which festival / crew. Screens never read
- * auth directly. Without a session the mock user is used – there is no
- * redirect to login in #28.
+ * auth directly. The tabs redirect to login without a user, so an empty
+ * userId only reaches loaders that run before login – they find no rows.
  */
 export function useSession(): Session {
   const userId = useAuthStore((state) => state.user?.id ?? null);
   return {
-    // TEMP: until session contract (#71 Q5)
-    userId: userId ?? mockCurrentUserId,
-    // TEMP: until session contract (#71 Q5)
-    eventId: mockEvent.id,
-    // TEMP: until session contract (#71 Q5)
-    crewId: mockCrewId,
+    userId: userId ?? "",
+    eventId: FESTIVAL_EVENT_ID,
+    crewId: DEMO_CREW_ID,
   };
 }
