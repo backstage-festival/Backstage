@@ -5,7 +5,10 @@ import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle } from "@/theme/theme";
 
+import { fieldFrame } from "./focusRingGeometry";
 import { IconButton } from "./IconButton";
+
+const INPUT_PAD = spacing.s3;
 
 export interface ComposerProps {
   /** Resolves false when the store rolled the message back – the text comes back. */
@@ -20,7 +23,12 @@ export function Composer({ onSend }: ComposerProps) {
   const { theme, level } = useTheme();
   const c = theme.colors;
   const [text, setText] = useState("");
+  const [focused, setFocused] = useState(false);
+  const onFocus = useCallback(() => setFocused(true), []);
+  const onBlur = useCallback(() => setFocused(false), []);
   const canSend = text.trim().length > 0;
+  // E01 / S01 field frame: light colors.focus frame while typing; padding keeps the text in place.
+  const frame = fieldFrame({ focused, error: false }, c, theme.borderWidth);
 
   const send = useCallback(() => {
     const body = text;
@@ -36,6 +44,8 @@ export function Composer({ onSend }: ComposerProps) {
       <TextInput
         value={text}
         onChangeText={setText}
+        onFocus={onFocus}
+        onBlur={onBlur}
         placeholder={strings.crewScreen.placeholder}
         placeholderTextColor={c.textSecondary}
         accessibilityLabel={strings.crewScreen.a11y.input}
@@ -47,8 +57,10 @@ export function Composer({ onSend }: ComposerProps) {
           {
             minHeight: size.input,
             color: c.textPrimary,
-            borderColor: c.border,
-            borderWidth: theme.borderWidth.control,
+            borderColor: frame.borderColor,
+            borderWidth: frame.borderWidth,
+            paddingHorizontal: INPUT_PAD - frame.extra,
+            paddingVertical: INPUT_PAD - frame.extra,
           },
         ]}
       />
@@ -76,8 +88,6 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     borderRadius: radius.button,
-    paddingHorizontal: spacing.s3,
-    paddingVertical: spacing.s3,
     textAlignVertical: "top",
   },
 });
