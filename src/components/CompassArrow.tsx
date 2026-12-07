@@ -85,7 +85,7 @@ function ArrowShape({ height, color, notchColor }: ArrowShapeProps) {
  * dial (ticks + „N”) turns with the phone by −`headingDeg`, so „N” points north.
  * Both use useCompassRotation: shortest turn, < 2° ignored, 150 ms
  * motion.compass on the native driver; instant under reduced motion. Without
- * a heading (calibrating / noHeading) the dial stays at 0.
+ * a heading (calibrating / noHeading / locating / noFix) the dial stays at 0.
  * The whole block is one TalkBack stop; its label is throttled by the caller.
  */
 export function CompassArrow({
@@ -161,6 +161,10 @@ export function CompassArrow({
         {state === "near" ? message(t.near(distance), t.nearBody, c.textPrimary, false) : null}
         {state === "calibrating" ? message(t.calibrating, t.calibratingBody, c.warning, true) : null}
         {state === "noHeading" ? message(t.noHeading, t.noHeadingBody, c.textPrimary, false) : null}
+        {/* 07b without a GPS fix: no arrow (no direction yet), distance „–” under the ring. */}
+        {state === "locating" ? message(t.locating, t.locatingBody, c.textPrimary, false) : null}
+        {/* S07 „Brak sygnału GPS”: warning icon in the error colour; „Spróbuj ponownie” is the screen's button. */}
+        {state === "noFix" ? message(t.noFix, t.noFixBody, c.error, true) : null}
       </View>
 
       {/* E07b: left-aligned under the dial, the time at the right edge on the distance baseline. */}

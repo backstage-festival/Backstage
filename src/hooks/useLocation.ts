@@ -40,7 +40,12 @@ function subscribe(start: () => Promise<Unsubscribe>, isActive: () => boolean): 
 export interface PositionWatch {
   readonly position: Coordinates | null;
   readonly permission: LocationPermission;
-  /** Ask for the permission and start watching again. */
+  /**
+   * When the current wait for a fix started (Date.now() once the permission is
+   * granted); null before that and right after retry(). Read by positionWaitStatus.
+   */
+  readonly waitingSinceMs: number | null;
+  /** Ask for the permission and start watching again (a new wait). */
   readonly retry: () => void;
 }
 
@@ -48,6 +53,7 @@ export interface PositionWatch {
 export function usePosition(): PositionWatch {
   const [position, setPosition] = useState<Coordinates | null>(null);
   const [permission, setPermission] = useState<LocationPermission>("unknown");
+  const [waitingSinceMs, setWaitingSinceMs] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -60,6 +66,8 @@ export function usePosition(): PositionWatch {
         if (!active) return;
         setPermission(granted ? "granted" : "denied");
         if (!granted) return;
+        // The wait counts from here: time spent in the permission dialog is not GPS time.
+        setWaitingSinceMs(Date.now());
         watch = subscribe(
           () => locationService.watchPosition((next) => {
             if (active) setPosition(next);
@@ -73,8 +81,11 @@ export function usePosition(): PositionWatch {
     };
   }, [attempt]);
 
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  return { position, permission, retry };
+  const retry = useCallback(() => {
+    setWaitingSinceMs(null);
+    setAttempt((n) => n + 1);
+  }, []);
+  return { position, permission, waitingSinceMs, retry };
 }
 
 export interface HeadingWatch {

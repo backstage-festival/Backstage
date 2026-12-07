@@ -374,7 +374,8 @@ export interface SavedPlaceItemProps {
 /* C06 · CompassArrow                                                   */
 /* ------------------------------------------------------------------ */
 
-export type CompassState = "guiding" | "near" | "calibrating" | "noHeading";
+/** locating: no GPS fix yet; noFix: none within POSITION_WAIT_MS (07b, S07 „Brak sygnału GPS”). */
+export type CompassState = "guiding" | "near" | "calibrating" | "noHeading" | "locating" | "noFix";
 
 export interface CompassArrowProps {
   state: CompassState;

@@ -513,6 +513,10 @@ export const strings = {
       calibratingBody: "Zakreśl telefonem ósemkę w powietrzu",
       noHeading: "Brak kompasu",
       noHeadingBody: "Kierunek pokażemy na mapie",
+      locating: "Szukam pozycji…",
+      locatingBody: "Na otwartej przestrzeni GPS złapie szybciej",
+      noFix: "Brak sygnału GPS",
+      noFixBody: "Nie widzę twojej pozycji. Wyjdź spod dachu i spróbuj ponownie",
       meta: (description: string, accuracy: string) => `${description} · ${accuracy}`,
     },
     a11y: {
@@ -542,6 +546,9 @@ export const strings = {
       compassGuiding: (label: string, distance: string, direction: string) => `${label}: ${distance}, ${direction}`,
       compassNear: (distance: string) => `Jesteś blisko, ${distance}. Rozglądaj się.`,
       compassCalibrating: "Kalibracja kompasu. Zakreśl telefonem ósemkę.",
+      compassLocating: "Szukam pozycji GPS. Na otwartej przestrzeni pójdzie szybciej.",
+      compassNoFix: "Brak sygnału GPS. Nie widzę twojej pozycji. Wyjdź spod dachu i spróbuj ponownie.",
+      retryPositionHint: "Jeszcze raz szuka pozycji GPS",
       compassNoHeading: (target: string | null) =>
         "Brak kompasu. Kierunek pokażemy na mapie." + (target === null ? "" : ` ${target}.`),
       compassTarget: (label: string, distance: string) => `${label}: ${distance}`,

@@ -13,14 +13,19 @@ import {
   distanceBetween,
   formatDistance,
   placeDescription,
+  positionWaitStatus,
   walkMinutes,
 } from "./tentRows";
 import { MOCK_GPS_ACCURACY_M, useHeading, usePosition } from "./useLocation";
+import { useNow } from "./useNow";
 import { useSession } from "./useSession";
 import { useThrottledA11yLabel } from "./useThrottledA11yLabel";
 import { usePlacesLoader } from "./useTentScreen";
 
 const t = strings.tent;
+
+/** Clock for the GPS wait: the „Brak sygnału GPS” state shows at most 1 s after POSITION_WAIT_MS. */
+const POSITION_TICK_MS = 1000;
 
 export type PlaceGuide =
   | { readonly status: "loading" }
@@ -30,7 +35,13 @@ export type PlaceGuide =
   /** No location permission – „Otwórz ustawienia” / „Spróbuj ponownie”. */
   | { readonly status: "noPermission"; readonly retry: () => void }
   /** title: „Twój namiot” for the tent (E07b), otherwise the place name. */
-  | { readonly status: "ready"; readonly title: string; readonly compass: CompassArrowProps };
+  | {
+      readonly status: "ready";
+      readonly title: string;
+      readonly compass: CompassArrowProps;
+      /** compass.state "noFix": „Spróbuj ponownie” starts a new GPS wait. */
+      readonly retryPosition: () => void;
+    };
 
 /** Selector for a missing route param – no place, without searching the store. */
 const noPlace = (): null => null;
@@ -41,13 +52,16 @@ export function usePlaceGuide(placeId: string | null): PlaceGuide {
   const { userId } = useSession();
   const place = usePlacesStore(useMemo(() => (placeId === null ? noPlace : selectPlace(placeId)), [placeId]));
   const loadStatus = usePlacesStore((state) => state.loadStatus);
-  const { position, permission, retry } = usePosition();
+  const { position, permission, waitingSinceMs, retry } = usePosition();
   const { heading, timedOut } = useHeading();
+  const now = useNow(POSITION_TICK_MS);
+  const positionTimedOut =
+    positionWaitStatus({ hasPosition: position !== null, sinceMs: waitingSinceMs, nowMs: now.getTime() }) === "timedOut";
 
   const view = useMemo(() => {
     if (place === null) return null;
     const distanceM = position === null ? null : distanceBetween(position, place.location);
-    const state = compassStateOf({ distanceM, heading, headingTimedOut: timedOut });
+    const state = compassStateOf({ distanceM, heading, headingTimedOut: timedOut, positionTimedOut });
     const angle = arrowAngle(bearingBetween, position, place.location, heading);
     return {
       label: place.label,
@@ -60,7 +74,7 @@ export function usePlaceGuide(placeId: string | null): PlaceGuide {
       hasDistance: distanceM !== null,
       a11y: compassA11yLabel(state, place.label, distanceM, angle),
     };
-  }, [place, position, heading, timedOut]);
+  }, [place, position, heading, timedOut, positionTimedOut]);
 
   // Hooks run on every render, so the throttle gets neutral values without a place.
   const announced = useThrottledA11yLabel(
@@ -94,5 +108,6 @@ export function usePlaceGuide(placeId: string | null): PlaceGuide {
       description: view.description,
       accessibilityLabel: announced,
     },
+    retryPosition: retry,
   };
 }

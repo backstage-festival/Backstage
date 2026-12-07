@@ -109,6 +109,20 @@ export default function GuidanceScreen() {
 
             <CompassArrow {...guide.compass} />
 
+            {/* S07 „Brak sygnału GPS”: a new wait for a fix (the only accent on the screen). */}
+            {guide.compass.state === "noFix" ? (
+              <Button
+                label={t.noLocation.retry}
+                variant="primary"
+                surface="dark"
+                icon="sync"
+                disabled={false}
+                width="fill"
+                accessibilityHint={t.a11y.retryPositionHint}
+                onPress={guide.retryPosition}
+              />
+            ) : null}
+
             <Button
               label={t.guide.showOnMap}
               variant="secondary"
