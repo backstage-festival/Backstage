@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "@/components/Button";
+import { ConnectionBar } from "@/components/ConnectionBar";
 import { LeaveNowAlert } from "@/components/LeaveNowAlert";
 import { PerformanceCard } from "@/components/PerformanceCard";
 import { PlanNoteRow } from "@/components/PlanNoteRow";
@@ -13,6 +14,7 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { useSystemReduceMotion } from "@/components/motion";
 import { SettingSwitch } from "@/components/SettingSwitch";
 import { useAccessibilityPreview } from "@/hooks/useAccessibilityPreview";
+import { useConnectionBar } from "@/hooks/useConnectionBar";
 import {
   type LeaveNowAlertSetting,
   type SettingsError,
@@ -109,6 +111,7 @@ export default function AccessibilityScreen() {
   const textSizeValue = useMemo(() => [textSize], [textSize]);
   const snoozeValue = useMemo(() => [snoozeChoiceOf(snoozeMinutes)], [snoozeMinutes]);
   const note = errorNote(lastError);
+  const bar = useConnectionBar();
 
   const onHighContrast = useCallback((value: boolean) => void update("highContrast", value), []);
   const onColorVision = useCallback((value: boolean) => void update("colorVisionMode", value), []);
@@ -126,7 +129,7 @@ export default function AccessibilityScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]} edges={["top", "bottom"]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <Button
           label={t.back}
           variant="link"
@@ -204,6 +207,8 @@ export default function AccessibilityScreen() {
           onChange={onSnooze}
         />
       </ScrollView>
+      {/* K: the ConnectionBar on every screen, also outside the tabs (S10 8, E11). */}
+      <ConnectionBar {...bar} />
     </SafeAreaView>
   );
 }
