@@ -1,6 +1,6 @@
 import { router } from "expo-router";
-import { memo, useCallback, useMemo, useState } from "react";
-import { FlatList, type LayoutChangeEvent, type ListRenderItem, StyleSheet, View } from "react-native";
+import { memo, useCallback, useMemo } from "react";
+import { FlatList, type ListRenderItem, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { DepartureRow } from "@/components/DepartureRow";
@@ -9,12 +9,17 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { ScreenState, type ScreenStateKind } from "@/components/ScreenState";
 import { StatusTag } from "@/components/StatusTag";
 import { StopHeader } from "@/components/StopHeader";
+import { fromLayouts } from "@/hooks/fixedRowLayout";
 import { rowLayouts } from "@/hooks/planRows";
 import { type ReturnRow, returnRowHeight, type StopHeaderData } from "@/hooks/returnRows";
+import { useFixedRowLayout } from "@/hooks/useFixedRowLayout";
 import { type ReturnScreen as ReturnScreenData, useReturnScreen } from "@/hooks/useReturnScreen";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { spacing } from "@/theme/theme";
+
+/** contentContainerStyle paddingTop – the list offsets start below it. */
+const LIST_PADDING_TOP = spacing.screen;
 
 const keyOf = (row: ReturnRow): string => row.key;
 
@@ -87,14 +92,9 @@ function stateFor(screen: ReturnScreenData): ScreenStateKind | null {
 
 /** S08 · Powrót – nearest stops and when to leave. Older data → timetable view. */
 export default function ReturnScreen() {
-  const { theme, level } = useTheme();
+  const { theme } = useTheme();
   const screen = useReturnScreen();
   const { guide } = screen;
-  const [headerHeight, setHeaderHeight] = useState(0);
-
-  const onHeaderLayout = useCallback((event: LayoutChangeEvent) => {
-    setHeaderHeight(event.nativeEvent.layout.height);
-  }, []);
 
   const renderItem = useCallback<ListRenderItem<ReturnRow>>(
     ({ item }) =>
@@ -103,17 +103,8 @@ export default function ReturnScreen() {
   );
 
   // L-Listy: fixed heights at 100 % text only; at 150 / 200 % rows wrap.
-  const layouts = useMemo(() => rowLayouts(screen.rows, returnRowHeight), [screen.rows]);
-  const getItemLayout = useMemo(
-    () =>
-      level === 0
-        ? (_: ArrayLike<ReturnRow> | null | undefined, index: number) => {
-            const layout = layouts[index];
-            return { index, length: layout?.length ?? 0, offset: headerHeight + (layout?.offset ?? 0) };
-          }
-        : undefined,
-    [level, layouts, headerHeight],
-  );
+  const rowAt = useMemo(() => fromLayouts(rowLayouts(screen.rows, returnRowHeight)), [screen.rows]);
+  const { onHeaderLayout, getItemLayout } = useFixedRowLayout<ReturnRow>(rowAt, LIST_PADDING_TOP);
 
   const background = { backgroundColor: theme.colors.background };
   const tag = <DataAgeTag label={screen.asOfLabel} stale={screen.isStale} />;
@@ -152,6 +143,6 @@ export default function ReturnScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: spacing.screen, paddingTop: spacing.screen, paddingBottom: spacing.section },
+  content: { paddingHorizontal: spacing.screen, paddingTop: LIST_PADDING_TOP, paddingBottom: spacing.section },
   header: { gap: spacing.s4, paddingBottom: spacing.s4 },
 });

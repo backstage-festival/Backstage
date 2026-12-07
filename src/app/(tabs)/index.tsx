@@ -2,7 +2,6 @@ import { Link, router } from "expo-router";
 import { memo, useCallback, useMemo, useState } from "react";
 import {
   FlatList,
-  type LayoutChangeEvent,
   type ListRenderItem,
   Pressable,
   type StyleProp,
@@ -24,7 +23,9 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { ScreenState } from "@/components/ScreenState";
 import { SectionHeader } from "@/components/SectionHeader";
 import { SegmentedControl } from "@/components/SegmentedControl";
+import { fromLayouts } from "@/hooks/fixedRowLayout";
 import { type PlanFilters, type PlanNote, type PlanRow, type PlanScope, planRowHeight, rowLayouts } from "@/hooks/planRows";
+import { useFixedRowLayout } from "@/hooks/useFixedRowLayout";
 import type { LeaveNowAlertData } from "@/hooks/useLeaveNowAlert";
 import { type PlanScreen as PlanScreenData, usePlanScreen } from "@/hooks/usePlanScreen";
 import { failNextWrite, getMockPosition, setMockPosition } from "@/mocks/mockStoreDeps";
@@ -40,6 +41,9 @@ const SCOPE_OPTIONS: readonly SegmentedOption<PlanScope>[] = [
   { value: "all", label: strings.planScreen.scopeAll },
   { value: "mine", label: strings.planScreen.scopeMine },
 ];
+
+/** contentContainerStyle paddingTop – the list offsets start below it. */
+const LIST_PADDING_TOP = spacing.screen;
 
 const keyOf = (row: PlanRow): string => row.key;
 
@@ -282,10 +286,9 @@ function DevFailNextWrite({ style }: { style: StyleProp<TextStyle> }) {
 
 /** S04 · Plan – line-up of the day with „Mój plan”, TERAZ pass and the leave-now slot. */
 export default function PlanScreen() {
-  const { theme, level } = useTheme();
+  const { theme } = useTheme();
   const [filters, setFilters] = useState<PlanFilters>(INITIAL_FILTERS);
   const [playedExpanded, setPlayedExpanded] = useState(false);
-  const [headerHeight, setHeaderHeight] = useState(0);
   const plan = usePlanScreen(filters, playedExpanded);
   const { togglePlan, openConcert, addAnyway, dismissNote } = plan;
 
@@ -302,9 +305,6 @@ export default function PlanScreen() {
     setFilters((current) => ({ ...current, scope: "all", stages: [] }));
   }, []);
   const togglePlayed = useCallback(() => setPlayedExpanded((value) => !value), []);
-  const onHeaderLayout = useCallback((event: LayoutChangeEvent) => {
-    setHeaderHeight(event.nativeEvent.layout.height);
-  }, []);
 
   const renderItem = useCallback<ListRenderItem<PlanRow>>(
     ({ item }) => {
@@ -323,17 +323,8 @@ export default function PlanScreen() {
   );
 
   // L-Listy: fixed heights at 100 % text only; at 150 / 200 % rows wrap.
-  const layouts = useMemo(() => rowLayouts(plan.rows, planRowHeight), [plan.rows]);
-  const getItemLayout = useMemo(
-    () =>
-      level === 0
-        ? (_: ArrayLike<PlanRow> | null | undefined, index: number) => {
-            const layout = layouts[index];
-            return { index, length: layout?.length ?? 0, offset: headerHeight + (layout?.offset ?? 0) };
-          }
-        : undefined,
-    [level, layouts, headerHeight],
-  );
+  const rowAt = useMemo(() => fromLayouts(rowLayouts(plan.rows, planRowHeight)), [plan.rows]);
+  const { onHeaderLayout, getItemLayout } = useFixedRowLayout<PlanRow>(rowAt, LIST_PADDING_TOP);
 
   const background = { backgroundColor: theme.colors.background };
 
@@ -400,7 +391,7 @@ export default function PlanScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: spacing.screen, paddingTop: spacing.screen, paddingBottom: spacing.section },
+  content: { paddingHorizontal: spacing.screen, paddingTop: LIST_PADDING_TOP, paddingBottom: spacing.section },
   header: { gap: spacing.s4 },
   filters: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.s2 },
   filtersWide: { flexDirection: "column", alignItems: "stretch" },
