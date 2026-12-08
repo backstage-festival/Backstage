@@ -1,12 +1,14 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
-import { size, spacing, textStyle } from "@/theme/theme";
-import type { TabBarProps } from "@/types/components";
+import { size, spacing, textStyle, type TextLevel, type Theme } from "@/theme/theme";
+import type { TabBarItem, TabBarProps, TabId } from "@/types/components";
 
 import { CountBadge } from "./CountBadge";
+import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
 import { tabAccessibilityLabel } from "./tabBarItems";
 
@@ -38,43 +40,74 @@ export function TabBar({ items, active, onSelect }: TabBarProps) {
         { backgroundColor: c.background, height: barHeight + insets.bottom, paddingBottom: insets.bottom },
       ]}
     >
-      {items.map((item, index) => {
-        const selected = item.id === active;
-        const color = selected ? c.textPrimary : c.textSecondary;
-        return (
-          <Pressable
-            key={item.id}
-            accessibilityRole="tab"
-            accessibilityState={{ selected }}
-            accessibilityLabel={tabAccessibilityLabel(item, index, items.length)}
-            onPress={() => onSelect(item.id)}
-            style={styles.tab}
-          >
-            {selected ? (
-              <View
-                style={[styles.indicator, { height: theme.borderWidth.indicator, backgroundColor: c.textPrimary }]}
-              />
-            ) : null}
-            <View style={styles.icon}>
-              <Icon name={item.icon} size={size.icon} color={color} />
-              {item.badge ? (
-                <View style={styles.badge}>
-                  <CountBadge value={item.badge.value} tone={item.badge.tone} />
-                </View>
-              ) : null}
-            </View>
-            <Text
-              allowFontScaling={false}
-              numberOfLines={1}
-              android_hyphenationFrequency="none"
-              style={[textStyle(selected ? "tabLabelActive" : "tabLabel", level), { color }]}
-            >
-              {item.label}
-            </Text>
-          </Pressable>
-        );
-      })}
+      {items.map((item, index) => (
+        <TabBarTab
+          key={item.id}
+          item={item}
+          index={index}
+          total={items.length}
+          selected={item.id === active}
+          theme={theme}
+          level={level}
+          onSelect={onSelect}
+        />
+      ))}
     </View>
+  );
+}
+
+interface TabBarTabProps {
+  item: TabBarItem;
+  index: number;
+  total: number;
+  selected: boolean;
+  theme: Theme;
+  level: TextLevel;
+  onSelect: (id: TabId) => void;
+}
+
+/**
+ * One tab – its own component so useFocusRing is per tab, not called in a loop.
+ * C09 focus ring around the whole tab (= touch target), drawn inside: the tabs
+ * touch each other and the screen edge. Pressed = surfaceRaised, no motion (C10).
+ */
+function TabBarTab({ item, index, total, selected, theme, level, onSelect }: TabBarTabProps) {
+  const c = theme.colors;
+  const focus = useFocusRing();
+  const color = selected ? c.textPrimary : c.textSecondary;
+
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected }}
+      accessibilityLabel={tabAccessibilityLabel(item, index, total)}
+      onPress={() => onSelect(item.id)}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
+      style={({ pressed }) => [styles.tab, pressed && !selected ? { backgroundColor: c.surfaceRaised } : null]}
+    >
+      {selected ? (
+        <View style={[styles.indicator, { height: theme.borderWidth.indicator, backgroundColor: c.textPrimary }]} />
+      ) : null}
+      <View style={styles.icon}>
+        <Icon name={item.icon} size={size.icon} color={color} />
+        {item.badge ? (
+          <View style={styles.badge}>
+            <CountBadge value={item.badge.value} tone={item.badge.tone} />
+          </View>
+        ) : null}
+      </View>
+      <Text
+        allowFontScaling={false}
+        numberOfLines={1}
+        android_hyphenationFrequency="none"
+        style={[textStyle(selected ? "tabLabelActive" : "tabLabel", level), { color }]}
+      >
+        {item.label}
+      </Text>
+      {/* Under the tab is colors.background (no fill when active), so the ring lies on „dark”. */}
+      <FocusRing visible={focus.focused} radius={0} placement="inside" surface="dark" />
+    </Pressable>
   );
 }
 
