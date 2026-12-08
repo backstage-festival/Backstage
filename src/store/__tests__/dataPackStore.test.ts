@@ -20,6 +20,7 @@ import {
   selectPackagePercent,
   selectSyncProgress,
   shouldAutoStartAfterLoad,
+  shouldReloadLineup,
   stepsPercent,
 } from "../dataPackStore";
 import { type Deferred, deferred } from "../testing/deferred";
@@ -831,6 +832,63 @@ describe("dataPackStore", () => {
 
       expect(store.getState()).toMatchObject({ phase: "downloading", autoStartArmed: false });
       expect(downloadPackage).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("shouldReloadLineup (line-up read again after a saved package)", () => {
+    it("only when a download ends in done – also one that won the race against stop()", () => {
+      expect(shouldReloadLineup({ phase: "downloading" }, { phase: "done" })).toBe(true);
+      expect(shouldReloadLineup({ phase: "stopped" }, { phase: "done" })).toBe(true);
+    });
+
+    it("not on failure, stop, re-renders or a load() of the package already there", () => {
+      expect(shouldReloadLineup({ phase: "downloading" }, { phase: "failed" })).toBe(false);
+      expect(shouldReloadLineup({ phase: "downloading" }, { phase: "stopped" })).toBe(false);
+      expect(shouldReloadLineup({ phase: "done" }, { phase: "done" })).toBe(false);
+      expect(shouldReloadLineup({ phase: "loading" }, { phase: "done" })).toBe(false);
+    });
+
+    it("drives a subscription: lineup load() exactly once per finished download, none on error or stop", async () => {
+      const store = await setup();
+      const loadLineup = jest.fn<void, [string | null]>();
+      const unsubscribe = store.subscribe((state, previous) => {
+        if (shouldReloadLineup(previous, state)) loadLineup(state.eventId);
+      });
+
+      await failAfter(store, "stops");
+      expect(store.getState().phase).toBe("failed");
+      expect(loadLineup).not.toHaveBeenCalled();
+
+      const stopped = store.getState().start();
+      reportUntil("stops");
+      store.getState().stop();
+      last().result.reject(abortError());
+      await stopped;
+      expect(store.getState().phase).toBe("stopped");
+      expect(loadLineup).not.toHaveBeenCalled();
+
+      // Resumed: a new run from the first step, this time to the end.
+      const resumed = store.getState().start();
+      await flush(); // the new run waits for the stopped one to end
+      await succeed();
+      await resumed;
+      expect(store.getState().phase).toBe("done");
+      expect(loadLineup).toHaveBeenCalledTimes(1);
+      expect(loadLineup).toHaveBeenCalledWith(EVENT);
+
+      // Reading the saved package again (loading → done) and later sets do not reload.
+      loadPackageInfo.mockResolvedValueOnce(FRESH);
+      await store.getState().load(EVENT);
+      store.setState({});
+      expect(loadLineup).toHaveBeenCalledTimes(1);
+
+      // A second download is a second reload.
+      const again = store.getState().start();
+      await flush();
+      await succeed();
+      await again;
+      expect(loadLineup).toHaveBeenCalledTimes(2);
+      unsubscribe();
     });
   });
 

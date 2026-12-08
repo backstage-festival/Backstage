@@ -447,6 +447,21 @@ export function shouldAutoStartAfterLoad(
   return previous.phase === "loading" && next.phase !== "loading" && next.autoStartArmed && online === true;
 }
 
+/**
+ * A download (first, resumed, or one that won the race against stop()) has just
+ * saved the package: the line-up on the phone changed, so lineupStore must read
+ * it again (Plan and the ConnectionBar showed „Brak danych” until a restart).
+ * Only "downloading" / "stopped" → "done": load() reading a package that was
+ * already there (loading → done) changes nothing, and "failed" / "stopped"
+ * save nothing.
+ */
+export function shouldReloadLineup(
+  previous: Pick<DataPackData, "phase">,
+  next: Pick<DataPackData, "phase">,
+): boolean {
+  return next.phase === "done" && (previous.phase === "downloading" || previous.phase === "stopped");
+}
+
 /** Steps done out of all steps, 0–100, rounded; 0 for odd input. */
 export function stepsPercent({ completedSteps, totalSteps }: StepsReached): number {
   if (!Number.isFinite(completedSteps) || !Number.isFinite(totalSteps) || totalSteps <= 0) return 0;

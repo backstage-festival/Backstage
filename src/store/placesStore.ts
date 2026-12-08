@@ -16,8 +16,8 @@ export interface PlacesStoreDeps {
   // ISavedPlaceRepository.remove via DI – no use case yet (question to Marceli)
   readonly removePlace: (placeId: string) => Promise<void>;
   /**
-   * Rename = ISavedPlaceRepository.save with the same id (upsert).
-   * Confirm save() is an upsert, or add a rename use case (question to Marceli).
+   * Rename = ISavedPlaceRepository.save with the same id: save() is an upsert
+   * (ON CONFLICT(id) DO UPDATE), so DI passes it straight through.
    */
   readonly renamePlace: (place: SavedPlace) => Promise<void>;
 }

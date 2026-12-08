@@ -22,6 +22,7 @@ import {
   createDataPackStore,
   type DataPackState,
   shouldAutoStartAfterLoad,
+  shouldReloadLineup,
 } from "./dataPackStore";
 import { createLineupStore, type LineupState } from "./lineupStore";
 import { createMessageStore, type MessageState } from "./messageStore";
@@ -52,13 +53,21 @@ export const transitStore = createTransitStore(transitDeps);
 // after the S02 modal closes.
 export const dataPackStore = createDataPackStore(dataPackDeps);
 
-// App-lifetime subscription: the network came back during load(), when onOnline's
-// startIfArmed() was rejected – start once the load ends.
+// App-lifetime subscription on the data pack. Here, not in a hook: it runs whether or
+// not the tabs are mounted (the download goes on after the S02 modal closes), and
+// this file is where stores are wired to each other.
+// 1. The network came back during load(), when onOnline's startIfArmed() was
+//    rejected – start once the load ends.
 dataPackStore.subscribe((state, previous) => {
   if (
     shouldAutoStartAfterLoad(previous, state, connectionStore.getState().online)
   ) {
     void dataPackStore.getState().startIfArmed();
+  }
+  // 2. A download just saved the package: read the line-up again (Plan, ConnectionBar),
+  //    once per finished download – also a resumed one. Not on failure or stop.
+  if (shouldReloadLineup(previous, state) && state.eventId !== null) {
+    void lineupStore.getState().load(state.eventId);
   }
 });
 
