@@ -218,6 +218,36 @@ export interface IconButtonProps {
 }
 
 /* ------------------------------------------------------------------ */
+/* C10 · TabBar + CountBadge                                            */
+/* ------------------------------------------------------------------ */
+
+export type TabId = "plan" | "map" | "crew" | "tent" | "return";
+
+/** count = accent fill; queued = dashed frame like offline; new = laminate „NOWE”. */
+export type CountBadgeTone = "count" | "queued" | "new";
+
+export interface CountBadgeProps {
+  value: number;
+  tone: CountBadgeTone;
+  /** Above it the badge shows „max+”. Default 9 („9+”). */
+  max?: number;
+}
+
+export interface TabBarItem {
+  id: TabId;
+  label: string;
+  icon: IconName;
+  badge?: { value: number; tone: CountBadgeTone };
+}
+
+/** No textSize prop (unlike the C10 board): the level comes from useTheme().level. */
+export interface TabBarProps {
+  items: readonly TabBarItem[];
+  active: TabId;
+  onSelect: (id: TabId) => void;
+}
+
+/* ------------------------------------------------------------------ */
 /* C11 · StatusTag                                                      */
 /* ------------------------------------------------------------------ */
 
