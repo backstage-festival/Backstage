@@ -19,31 +19,53 @@ const concert: Concert = {
 };
 
 const settings = { mode: "soundAndVibration", snoozeMinutes: 5 } as const;
-const next = { concert, stage, distanceMeters: 431.6 };
-const minutesBefore = (minutes: number) =>
-  new Date(Date.parse(concert.startsAt) - minutes * 60_000);
+const leaveIn = (minutes: number, distanceMeters: number | null = 431.6) => ({
+  concert,
+  stage,
+  distanceMeters,
+  status: minutes > 0 ? ("wait" as const) : ("leave_now" as const),
+  secondsUntilLeave: minutes * 60,
+});
 
 describe("leaveNowAlertFor", () => {
-  it("shows the alert 15 minutes before the start, with the GPS distance", () => {
-    const alert = leaveNowAlertFor(next, minutesBefore(12), settings);
+  it("counts the minutes until leaving, with the GPS distance", () => {
+    const alert = leaveNowAlertFor(leaveIn(12), settings);
 
-    expect(alert?.eyebrow).toContain("12");
+    expect(alert?.eyebrow).toBe("Za 12 min · Scena Główna");
     expect(alert?.meta).toContain("432 m");
     expect(alert?.canSnooze).toBe(true);
   });
 
-  it("shows nothing more than 15 minutes before or after the start", () => {
-    expect(leaveNowAlertFor(next, minutesBefore(16), settings)).toBeNull();
-    expect(leaveNowAlertFor(next, minutesBefore(0), settings)).toBeNull();
+  it("shows nothing more than 15 minutes before the leave time", () => {
+    expect(leaveNowAlertFor(leaveIn(16), settings)).toBeNull();
+    expect(leaveNowAlertFor(leaveIn(15), settings)).not.toBeNull();
   });
 
-  it("shows nothing without a next concert (no plan or no GPS)", () => {
-    expect(leaveNowAlertFor(null, minutesBefore(5), settings)).toBeNull();
+  it("says „Teraz” when it is time to leave", () => {
+    const alert = leaveNowAlertFor(leaveIn(0), settings);
+
+    expect(alert?.eyebrow).toBe("Teraz · Scena Główna");
+    expect(alert?.announcement.startsWith("Wyjdź teraz.")).toBe(true);
+  });
+
+  it("disappears once it is too late to make it", () => {
+    expect(
+      leaveNowAlertFor({ ...leaveIn(0), status: "too_late" }, settings),
+    ).toBeNull();
+  });
+
+  it("still shows without GPS, just without the distance", () => {
+    const alert = leaveNowAlertFor(leaveIn(8, null), settings);
+
+    expect(alert?.meta).toBe("Neon Tide · 18:00");
+    expect(alert?.announcement).not.toContain("metr");
   });
 
   it("disables snooze when less time is left than the snooze length", () => {
-    expect(leaveNowAlertFor(next, minutesBefore(3), settings)?.canSnooze).toBe(
-      false,
-    );
+    expect(leaveNowAlertFor(leaveIn(3), settings)?.canSnooze).toBe(false);
+  });
+
+  it("shows nothing without a next concert", () => {
+    expect(leaveNowAlertFor(null, settings)).toBeNull();
   });
 });

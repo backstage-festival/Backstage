@@ -17,10 +17,18 @@ export interface CalculateLeaveTimeInput {
   readonly bufferMinutes?: number;
 }
 
+/**
+ * No GPS before this: the alert shows at most 15 min before the leave time,
+ * the leave time is at most 15 min buffer + the walk before the start, and
+ * 60 min of walking (~4.3 km) covers the whole festival area.
+ */
+export const GPS_LOOKAHEAD_MS = 90 * 60_000;
+
 export interface LeaveTimeAlert extends LeaveNowResult {
   readonly concert: Concert;
   readonly stage: Stage;
-  readonly distanceMeters: number;
+  /** null = no GPS position: the walk is unknown, the leave time counts the buffer only. */
+  readonly distanceMeters: number | null;
 }
 
 export class CalculateLeaveTimeUseCase {
@@ -48,6 +56,10 @@ export class CalculateLeaveTimeUseCase {
       .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0];
 
     if (nextConcert === undefined) return null;
+    // Cheap check first: SQLite only. GPS is asked only close to the alert.
+    if (Date.parse(nextConcert.startsAt) - now.getTime() > GPS_LOOKAHEAD_MS) {
+      return null;
+    }
 
     const stage = stages.find((s) => s.id === nextConcert.stageId);
     if (!stage) {
@@ -58,24 +70,20 @@ export class CalculateLeaveTimeUseCase {
     }
 
     const position = await this.locationService.getCurrentPosition();
-    if (position === null) {
-      throw new DomainError(
-        "LOCATION_UNAVAILABLE",
-        "Current location is unavailable.",
-      );
-    }
-
-    const distanceMeters = calculateDistanceInMeters(
-      position.latitude,
-      position.longitude,
-      stage.location.latitude,
-      stage.location.longitude,
-    );
+    const distanceMeters =
+      position === null
+        ? null
+        : calculateDistanceInMeters(
+            position.latitude,
+            position.longitude,
+            stage.location.latitude,
+            stage.location.longitude,
+          );
 
     const leave = calculateLeaveNow(
       {
         startsAt: nextConcert.startsAt,
-        distanceMeters,
+        distanceMeters: distanceMeters ?? 0,
         bufferSeconds:
           input.bufferMinutes === undefined
             ? DEFAULT_BUFFER_SECONDS
