@@ -82,7 +82,14 @@ export const messageDeps: MessageStoreDeps = {
   queueMessage: useCases.queueMessage,
   retryMessage: useCases.retryMessage,
   syncOutbox: useCases.syncOutbox,
-  loadMessages: (crewId) => repositories.outbox.getForCrew(crewId),
+  loadMessages: async (crewId) => {
+    try {
+      await useCases.fetchCrewMessages.execute(crewId);
+    } catch {
+      // No connection to Supabase: show the messages already saved on the phone.
+    }
+    return repositories.outbox.getForCrew(crewId);
+  },
 };
 
 export const checkInDeps: CheckInStoreDeps = {

@@ -46,6 +46,7 @@ import {
 import { AddToScheduleUseCase } from "@/use-cases/AddToScheduleUseCase";
 import { CalculateLeaveTimeUseCase } from "@/use-cases/CalculateLeaveTimeUseCase";
 import { CheckInUseCase } from "@/use-cases/CheckInUseCase";
+import { FetchCrewMessagesUseCase } from "@/use-cases/FetchCrewMessagesUseCase";
 import { GetBadgesUseCase } from "@/use-cases/GetBadgesUseCase";
 import { GetNearbyStopsUseCase } from "@/use-cases/GetNearbyStopsUseCase";
 import { LoginUseCase } from "@/use-cases/LoginUseCase";
@@ -145,6 +146,11 @@ const useCases = {
   queueMessage: new QueueMessageUseCase(repositories.outbox, services.ids),
   retryMessage: new RetryMessageUseCase(repositories.outbox),
   syncOutbox: new SyncOutboxUseCase(
+    repositories.outbox,
+    services.messageGateway,
+    services.network,
+  ),
+  fetchCrewMessages: new FetchCrewMessagesUseCase(
     repositories.outbox,
     services.messageGateway,
     services.network,
