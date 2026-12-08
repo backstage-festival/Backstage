@@ -182,4 +182,38 @@ describe("mock check-in geofence (TEMP until #32)", () => {
     expect(seen[1]?.latitude).toBeGreaterThan(seen[0]?.latitude ?? Infinity);
     await expect(mockLocationService.getCurrentPosition()).resolves.toEqual(seen[0]);
   });
+
+  it("has no GPS fix on \"none\": no emission, no current position", async () => {
+    setMockPosition("none");
+    const seen: Coordinates[] = [];
+    const stop = await mockLocationService.watchPosition((position) => seen.push(position));
+    await jest.advanceTimersByTimeAsync(MOCK_DELAY_MS * 4);
+
+    expect(seen).toHaveLength(0);
+    await expect(mockLocationService.getCurrentPosition()).resolves.toBeNull();
+    // The permission stays granted: it is the fix that is missing.
+    await expect(mockLocationService.requestPermissions()).resolves.toBe(true);
+
+    setMockPosition("gate");
+    expect(seen).toHaveLength(1);
+    stop();
+  });
+
+  it("keeps a watcher's last position when switched to \"none\"", async () => {
+    const seen: Coordinates[] = [];
+    const stop = await mockLocationService.watchPosition((position) => seen.push(position));
+    await jest.advanceTimersByTimeAsync(0);
+    setMockPosition("none");
+    stop();
+
+    expect(seen).toHaveLength(1);
+  });
+
+  it("rejects a check-in without a GPS fix (LOCATION_UNAVAILABLE)", async () => {
+    setMockPosition("none");
+    // Own user: the mock keeps check-ins between tests.
+    const noFix = { ...input(S2_CONCERT), userId: "u-no-fix" };
+    const error = await settle(mockCheckInDeps.checkIn.execute(noFix).catch((e: unknown) => e));
+    expect(error).toMatchObject({ code: "LOCATION_UNAVAILABLE" });
+  });
 });

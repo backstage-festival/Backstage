@@ -47,7 +47,6 @@ export interface PackageInfo {
 
 export interface DataPackStoreDeps {
   /**
-   * TODO(#32): read from the event table (event.downloadedAt, as lineupStore does).
    * `stale` comes from here: domain cacheValidity only says whether the event is
    * over or a short-lived cache (10 min – 3 h) expired, not that a newer package exists.
    */
@@ -57,7 +56,6 @@ export interface DataPackStoreDeps {
    * before the "saving" step). `signal` is checked before each step and before the
    * transaction; an abort throws an error named "AbortError" and saves nothing.
    * No resume: every call starts from the first step.
-   * TODO(#32): EventPackageDownloader.download.bind(downloader) – no adapter needed.
    */
   readonly downloadPackage: (
     eventId: string,
@@ -447,6 +445,21 @@ export function shouldAutoStartAfterLoad(
   online: boolean | null,
 ): boolean {
   return previous.phase === "loading" && next.phase !== "loading" && next.autoStartArmed && online === true;
+}
+
+/**
+ * A download (first, resumed, or one that won the race against stop()) has just
+ * saved the package: the line-up on the phone changed, so lineupStore must read
+ * it again (Plan and the ConnectionBar showed „Brak danych” until a restart).
+ * Only "downloading" / "stopped" → "done": load() reading a package that was
+ * already there (loading → done) changes nothing, and "failed" / "stopped"
+ * save nothing.
+ */
+export function shouldReloadLineup(
+  previous: Pick<DataPackData, "phase">,
+  next: Pick<DataPackData, "phase">,
+): boolean {
+  return next.phase === "done" && (previous.phase === "downloading" || previous.phase === "stopped");
 }
 
 /** Steps done out of all steps, 0–100, rounded; 0 for odd input. */

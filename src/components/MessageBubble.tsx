@@ -1,6 +1,8 @@
 import { memo, useEffect, useRef } from "react";
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import {
@@ -16,6 +18,7 @@ import {
 } from "@/theme/theme";
 import type { IconName, MessageBubbleProps, MessageStatus } from "@/types/components";
 
+import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
 import { useReduceMotion, usePressScale, useSpin } from "./motion";
 import { StatusTag } from "./StatusTag";
@@ -67,12 +70,15 @@ function spokenStatus(status: MessageStatus, time: string, label: string): strin
 /** Small secondary button in the bubble: min. 48 high, textStyle.buttonSmall. */
 function BubbleAction({
   label,
+  accessibilityLabel,
   hint,
   onPress,
   theme,
   level,
 }: {
   label: string;
+  /** Destructive „Usuń”: verb + object (C09). Default: label. */
+  accessibilityLabel?: string;
   hint: string;
   onPress: () => void;
   theme: Theme;
@@ -80,32 +86,38 @@ function BubbleAction({
 }) {
   const c = theme.colors;
   const { scale, onPressIn, onPressOut } = usePressScale();
+  const focus = useFocusRing();
   return (
     <Pressable
       onPress={onPress}
       onPressIn={onPressIn}
       onPressOut={onPressOut}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={hint}
     >
       {({ pressed }) => (
-        <Animated.View
-          style={[
-            styles.action,
-            {
-              minHeight: size.buttonSmall[level],
-              borderColor: c.textPrimary,
-              borderWidth: theme.borderWidth.control,
-              backgroundColor: pressed ? c.surfaceRaised : "transparent",
-              transform: [{ scale }],
-            },
-          ]}
-        >
-          <Text allowFontScaling={false} style={[textStyle("buttonSmall", level), { color: c.textPrimary }]}>
-            {label}
-          </Text>
-        </Animated.View>
+        <>
+          <Animated.View
+            style={[
+              styles.action,
+              {
+                minHeight: size.buttonSmall[level],
+                borderColor: c.textPrimary,
+                borderWidth: theme.borderWidth.control,
+                backgroundColor: pressed ? c.surfaceRaised : "transparent",
+                transform: [{ scale }],
+              },
+            ]}
+          >
+            <Text allowFontScaling={false} style={[textStyle("buttonSmall", level), { color: c.textPrimary }]}>
+              {label}
+            </Text>
+          </Animated.View>
+          <FocusRing visible={focus.focused} />
+        </>
       )}
     </Pressable>
   );
@@ -163,6 +175,7 @@ function MessageBubbleBase({
 }: MessageBubbleProps) {
   const { theme, level } = useTheme();
   const c = theme.colors;
+  const cancelFocus = useFocusRing();
   const reduceMotion = useReduceMotion();
   const statusAnimation = useStatusChange(status, reduceMotion);
 
@@ -200,7 +213,7 @@ function MessageBubbleBase({
 
   return (
     <View testID={testID} style={[styles.container, own ? styles.own : styles.crew]}>
-      <View accessible accessibilityLabel={a11yLabel} style={[styles.group, own ? styles.own : styles.crew]}>
+      <View {...A11Y_GROUP} accessibilityLabel={a11yLabel} style={[styles.group, own ? styles.own : styles.crew]}>
         {!own && senderName ? (
           <Text allowFontScaling={false} style={[textStyle("label", level), { color: c.textSecondary }]}>
             {senderName}
@@ -255,6 +268,8 @@ function MessageBubbleBase({
       {effectiveStatus === "queued" && onCancel ? (
         <Pressable
           onPress={() => onCancel(id)}
+          onFocus={cancelFocus.onFocus}
+          onBlur={cancelFocus.onBlur}
           hitSlop={hitSlopFor(size.touchMin, linkHeight)}
           accessibilityRole="button"
           accessibilityLabel={strings.message.cancelSending}
@@ -267,6 +282,7 @@ function MessageBubbleBase({
           >
             {strings.message.cancelSending}
           </Text>
+          <FocusRing visible={cancelFocus.focused} />
         </Pressable>
       ) : null}
 
@@ -293,6 +309,7 @@ function MessageBubbleBase({
           {onDelete ? (
             <BubbleAction
               label={strings.message.delete}
+              accessibilityLabel={strings.message.a11y.deleteLabel}
               hint={strings.message.a11y.deleteHint}
               onPress={() => onDelete(id)}
               theme={theme}

@@ -9,7 +9,6 @@ import { type LoadStatus, unionIds, withId, withoutId } from "./optimistic";
 
 export interface CheckInStoreDeps {
   readonly checkIn: Pick<CheckInUseCase, "execute">;
-  // TODO(#22/#32): provided by DI
   readonly loadCheckIns: (userId: string) => Promise<readonly CheckIn[]>;
 }
 

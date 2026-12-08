@@ -117,6 +117,11 @@ export const strings = {
     sending: (n: number) => `Wysyłanie ${n} ${messagesWord(n)}`,
     progress: (done: number, total: number) => `${done}/${total}`,
     refreshSelf: "Odświeżę sam",
+    /** 200 %: one line in the 56 dp bar; the accessibilityLabel keeps the full sentence. */
+    compact: {
+      sending: "Wysyłanie",
+      noData: "Brak danych",
+    },
     a11y: {
       /** „1 wiadomość czeka na wysłanie.” / „3 wiadomości czekają na wysłanie.” */
       queued: (n: number) =>
@@ -157,6 +162,8 @@ export const strings = {
       sendAnywayHint: "Wysyła wiadomość, mimo że jest stara",
       retryHint: "Wysyła wiadomość jeszcze raz",
       deleteHint: "Usuwa wiadomość",
+      /** C09 destructive: verb + object for the visible „Usuń”. */
+      deleteLabel: "Usuń wiadomość",
       announceSent: "Wiadomość wysłana",
       announceFailed: "Nie wysłano wiadomości",
       newMessage: (sender: string) => `Nowa wiadomość od ${sender}`,
@@ -205,8 +212,17 @@ export const strings = {
   },
 
   /** X-Stan · shared loading state */
+  /** C10 · TabBar – TalkBack (titles stay in the tabs layout). */
+  tabs: {
+    navigation: "Główna nawigacja",
+    /** „Ekipa, 3 z 5” – no „karta”: TalkBack adds the role word itself (role „tab”). */
+    tab: (title: string, position: number, total: number) => `${title}, ${position} z ${total}`,
+  },
+
   screen: {
     loading: "Wczytuję dane z telefonu…",
+    /** X-Stan loadError eyebrow (Plan, karta koncertu, Prowadzenie, Namiot) – never repeats the title. */
+    loadErrorEyebrow: "Błąd odczytu",
   },
 
   /** S04 · Plan screen */
@@ -234,12 +250,7 @@ export const strings = {
     badges: "Odznaki",
     accessibility: "Dostępność",
     login: "Logowanie",
-    /** TEMP (#32): dev switch of the mock GPS – „DEV: pozycja – brama / S2”. */
-    devPosition: (where: string) => `DEV: pozycja – ${where}`,
-    devPositionGate: "brama",
-    devPositionStage: (stageNumber: number) => `S${stageNumber}`,
-    devPositionHint: "Przełącza pozycję testowego GPS między bramą a sceną",
-    /** TEMP (#32): dev link – the next mocked write fails once (rollback demo). */
+    /** Demo switch (dev builds and the demo APK): the next write fails once (rollback demo). */
     devFailNextWrite: "DEV: następny zapis – błąd",
     devFailNextWriteHint:
       "Następny zapis, na przykład check-in albo dodanie do planu, nie uda się i zostanie cofnięty",
@@ -251,8 +262,10 @@ export const strings = {
       showAll: (n: number) => `Pokaż wszystkie koncerty · ${n}`,
       noLineupEyebrow: "Brak danych",
       noLineupTitle: "Brak line-upu w telefonie",
-      noLineupBody:
-        "Line-up dla tego festiwalu nie został pobrany. Pobierz go, póki masz zasięg.",
+      noLineupBody: "Line-up dla tego festiwalu nie został pobrany. Pobierz go, póki masz zasięg.",
+      loadErrorTitle: "Nie udało się wczytać line-upu",
+      loadErrorBody: "Odczyt line-upu z telefonu się nie udał. Spróbuj jeszcze raz – do tego nie potrzeba zasięgu.",
+      retry: "Ponów",
     },
     note: {
       /** TalkBack for the short card line „Kolizja · S2 od 02:00”. */
@@ -325,6 +338,19 @@ export const strings = {
       snoozeDisabled: "Za mało czasu, żeby odłożyć alert",
       mute: "Wycisz alerty wyjścia",
       muteHint: "Alerty będą widoczne tylko w planie, bez dźwięku i wibracji",
+      /** Alert texts as one stop, in the C02 order: nadtytuł → (tag) → tytuł → szczegóły. */
+      text: {
+        /** „Za 12 minut, scena Główna.” */
+        eyebrow: (minutes: number, stageName: string) =>
+          `Za ${minutes} ${plural(minutes, "minutę", "minuty", "minut")}, scena ${stageName}.`,
+        vibrationOnly: "Tylko wibracja.",
+        title: "Wyjdź teraz.",
+        /** „Wilga i Fale, początek o 20:15, 450 metrów stąd.”; without GPS „Wilga i Fale, początek o 20:15.” */
+        meta: (artist: string, time: string, distanceM: number | null) =>
+          distanceM === null
+            ? `${artist}, początek o ${time}.`
+            : `${artist}, początek o ${time}, ${distanceM} ${plural(distanceM, "metr", "metry", "metrów")} stąd.`,
+      },
     },
   },
 
@@ -390,6 +416,10 @@ export const strings = {
       nothingBody:
         "Pierwsze odjazdy rano. Najbliższy postój taksówek: Brama 1.",
       showGate: "Pokaż bramę 1",
+      /** Package on the phone, but no stop within the search radius (not on S08 / C12). */
+      noStopsTitle: "Brak przystanków w pobliżu",
+      noStopsBody: (radiusM: number) => `W promieniu ${radiusM} m nie ma przystanku z pobranego rozkładu.`,
+      showMap: "Pokaż mapę",
       locationEyebrow: "Brak lokalizacji",
       locationTitle: "Nie wiem, gdzie jesteś",
       locationBody: "Włącz lokalizację, żeby znaleźć najbliższe przystanki.",
@@ -511,6 +541,11 @@ export const strings = {
       title: "Nie masz zapisanych miejsc",
       body: "Stań przy namiocie i naciśnij „Zapisz moją pozycję”. Kompas zaprowadzi Cię z powrotem, także bez zasięgu.",
     },
+    /** X-Stan: the saved places could not be read and none are in RAM. */
+    loadError: {
+      title: "Nie udało się wczytać miejsc",
+      body: "Odczyt zapisanych miejsc z telefonu się nie udał. Spróbuj jeszcze raz – do tego nie potrzeba zasięgu.",
+    },
     noLocation: {
       eyebrow: "Brak sygnału GPS",
       title: "Nie widzę twojej pozycji",
@@ -535,6 +570,8 @@ export const strings = {
     },
     guide: {
       back: "Miejsca",
+      /** Whole-screen state title (X-Stan) while the target is not known yet. */
+      screenTitle: "Prowadzenie",
       eyebrow: "Prowadzenie do",
       /** E07b: the tent is titled „Twój namiot”, its name goes to the line under the distance. */
       tentTitle: "Twój namiot",
@@ -543,6 +580,9 @@ export const strings = {
       notFoundEyebrow: "Prowadzenie",
       notFoundTitle: "Nie ma takiego miejsca",
       notFoundBody: "Miejsce zostało usunięte. Wróć do listy i wybierz inne.",
+      loadErrorTitle: "Nie udało się otworzyć prowadzenia",
+      loadErrorBody: "Odczyt zapisanych miejsc z telefonu się nie udał. Spróbuj jeszcze raz – do tego nie potrzeba zasięgu.",
+      retry: "Ponów",
     },
     /** C06 · CompassArrow – texts inside and under the ring. */
     compass: {
@@ -553,8 +593,11 @@ export const strings = {
       calibratingBody: "Zakreśl telefonem ósemkę w powietrzu",
       noHeading: "Brak kompasu",
       noHeadingBody: "Kierunek pokażemy na mapie",
-      meta: (description: string, accuracy: string) =>
-        `${description} · ${accuracy}`,
+      locating: "Szukam pozycji…",
+      locatingBody: "Na otwartej przestrzeni GPS złapie szybciej",
+      noFix: "Brak sygnału GPS",
+      noFixBody: "Nie widzę twojej pozycji. Wyjdź spod dachu i spróbuj ponownie",
+      meta: (description: string, accuracy: string) => `${description} · ${accuracy}`,
     },
     a11y: {
       metersSpoken: (m: number) =>
@@ -581,6 +624,8 @@ export const strings = {
       moreHint: "Zmiana nazwy albo usunięcie",
       deleteAction: "Usuń",
       renameAction: "Zmień nazwę",
+      /** C09 destructive: verb + object – „Usuń Parking P2” for the visible „Usuń”. */
+      deletePlace: (label: string) => `Usuń ${label}`,
       saveHint: "Zapisuje miejsce, w którym stoisz. Działa bez zasięgu.",
       guideHint: "Otwiera prowadzenie kompasem",
       /** C06 */
@@ -592,6 +637,9 @@ export const strings = {
       compassNear: (distance: string) =>
         `Jesteś blisko, ${distance}. Rozglądaj się.`,
       compassCalibrating: "Kalibracja kompasu. Zakreśl telefonem ósemkę.",
+      compassLocating: "Szukam pozycji GPS. Na otwartej przestrzeni pójdzie szybciej.",
+      compassNoFix: "Brak sygnału GPS. Nie widzę twojej pozycji. Wyjdź spod dachu i spróbuj ponownie.",
+      retryPositionHint: "Jeszcze raz szuka pozycji GPS",
       compassNoHeading: (target: string | null) =>
         "Brak kompasu. Kierunek pokażemy na mapie." +
         (target === null ? "" : ` ${target}.`),
@@ -658,6 +706,12 @@ export const strings = {
       heading: "Tego koncertu nie ma",
       body: "Mógł zostać odwołany. Odśwież dane przy zasięgu.",
       back: "Wróć do planu",
+    },
+    /** Line-up read failed: the concert may exist, it just could not be read. */
+    loadError: {
+      heading: "Nie udało się otworzyć koncertu",
+      body: "Odczyt line-upu z telefonu się nie udał. Spróbuj jeszcze raz albo wróć do planu.",
+      retry: "Ponów",
     },
     a11y: {
       /** „Wilga i Fale. Scena 1 Główna, teraz, 20:15 do 21:30, zostało 68 minut.” */
@@ -1072,30 +1126,6 @@ export const strings = {
       saving: "Zapisywanie danych.",
       stopped: "Pobieranie przerwane. Nic nie zostało zapisane.",
       complete: "Wszystkie zbiory pobrane. Gotowe do pracy offline.",
-    },
-  },
-
-  /** TEMP until #32: dev panel on S02 (only in __DEV__ builds). */
-  dev: {
-    title: "Dev",
-    failAtDepartures: "Zerwij przy odjazdach",
-    slow: "Wolno",
-    fast: "Szybko",
-    goOffline: "Offline",
-    goOnline: "Online",
-    resetMock: "Reset mocka",
-    saveDespiteAbort: "Zapisz mimo przerwania",
-    a11y: {
-      failAtDepartures: "Dev: zerwij połączenie przy pobieraniu odjazdów",
-      saveDespiteAbort:
-        "Dev: następne pobieranie zapisze paczkę mimo przerwania",
-      speed: (fast: boolean) =>
-        fast
-          ? "Dev: szybkie pobieranie, krok co 0,2 sekundy"
-          : "Dev: wolne pobieranie, krok co 2 sekundy",
-      network: (online: boolean) =>
-        online ? "Dev: przełącz na offline" : "Dev: przełącz na online",
-      resetMock: "Dev: przywróć mock do stanu startowego",
     },
   },
 } as const;

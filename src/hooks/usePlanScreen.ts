@@ -5,7 +5,7 @@ import { useShallow } from "zustand/shallow";
 import { FALLBACK_STAGE_ID, formatTime } from "@/components/mappers";
 import { stageNumber } from "@/components/PerformanceCard";
 import type { Stage } from "@/domain/entities/Event";
-import { scheduleStore, type ScheduleError, useLineupStore, useScheduleStore } from "@/store";
+import { lineupStore, scheduleStore, type ScheduleError, useLineupStore, useScheduleStore } from "@/store";
 import { strings } from "@/strings";
 import type { SegmentedOption, StageId } from "@/types/components";
 
@@ -20,11 +20,12 @@ import {
   type PlanView,
   stageCodesOf,
 } from "./planRows";
+import { type PlanStatus, planStatusOf } from "./screenStatus";
 import { type LeaveNowAlertData, useLeaveNowAlert } from "./useLeaveNowAlert";
 import { useNow } from "./useNow";
 import { useSession } from "./useSession";
 
-export type PlanStatus = "loading" | "noLineup" | "ready";
+export type { PlanStatus } from "./screenStatus";
 
 export interface PlanScreen extends PlanView {
   readonly status: PlanStatus;
@@ -38,6 +39,8 @@ export interface PlanScreen extends PlanView {
   readonly addAnyway: (concertId: string) => void;
   readonly dismissNote: () => void;
   readonly openConcert: (concertId: string) => void;
+  /** loadError: read the line-up from the phone again. */
+  readonly reload: () => void;
 }
 
 const errorNote = (concertId: string | null, label: string, accessibilityLabel: string = label): PlanNote => ({
@@ -166,8 +169,11 @@ export function usePlanScreen(filters: PlanFilters, playedExpanded: boolean): Pl
     router.push({ pathname: "/performance/[id]", params: { id: concertId } });
   }, []);
 
-  let status: PlanStatus = "ready";
-  if (concerts.length === 0) status = loadStatus === "idle" || loadStatus === "loading" ? "loading" : "noLineup";
+  const reload = useCallback(() => {
+    void lineupStore.getState().load(eventId);
+  }, [eventId]);
+
+  const status = planStatusOf(loadStatus, concerts.length);
 
   return {
     ...view,
@@ -181,5 +187,6 @@ export function usePlanScreen(filters: PlanFilters, playedExpanded: boolean): Pl
     addAnyway,
     dismissNote: clearError,
     openConcert,
+    reload,
   };
 }

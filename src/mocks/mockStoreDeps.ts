@@ -216,8 +216,13 @@ export function setMockLocationAllowed(value: boolean): void {
 /** Phone heading in the mock: north. */
 const MOCK_HEADING_DEG = 0;
 
-/** TEMP until #32: where the mock phone stands – the festival gate or next to a stage. */
-export type MockPositionTarget = "gate" | { readonly stageId: string };
+/**
+ * TEMP until #32: where the mock phone stands – the festival gate, next to a
+ * stage, or "none": no GPS fix at all (permission granted, but watchPosition
+ * never emits and getCurrentPosition gives null – 07b „Szukam pozycji…”, then
+ * „Brak sygnału GPS”).
+ */
+export type MockPositionTarget = "gate" | "none" | { readonly stageId: string };
 
 /** „Next to a stage” = this many metres north of it (inside the 50 m check-in radius). */
 export const MOCK_NEAR_STAGE_M = 30;
@@ -226,7 +231,8 @@ const METERS_PER_DEGREE_LATITUDE = 111_320;
 let positionTarget: MockPositionTarget = "gate";
 const positionListeners = new Set<(position: Coordinates) => void>();
 
-function positionOf(target: MockPositionTarget): Coordinates {
+function positionOf(target: MockPositionTarget): Coordinates | null {
+  if (target === "none") return null;
   if (target === "gate") return mockGatePosition;
   const stage = mockStages.find((s) => s.id === target.stageId);
   if (stage === undefined) return mockGatePosition;
@@ -248,7 +254,8 @@ export function getMockPosition(): MockPositionTarget {
 /**
  * TEMP until #32: moves the mock phone (dev switch on the Plan). The default
  * is the gate, so S07 / 07b look like on their boards. Every watcher gets the
- * new position at once.
+ * new position at once. "none" emits nothing: like a real GPS losing the fix,
+ * a watcher keeps its last position, so open 07b after switching to see the wait.
  */
 export function setMockPosition(target: MockPositionTarget): void {
   positionTarget = target;

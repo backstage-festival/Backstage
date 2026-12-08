@@ -9,14 +9,16 @@ import {
   selectTransitFreshness,
   selectUpcomingDepartures,
   type TransitError,
+  useLineupStore,
   useTransitStore,
 } from "@/store";
 import { strings } from "@/strings";
 
 import { ageParts, buildReturnRows, type ReturnRow } from "./returnRows";
+import { packageOnPhoneOf, type ReturnStatus, returnStatusOf } from "./screenStatus";
 import { useNow } from "./useNow";
 
-export type ReturnStatus = "loading" | "error" | "noData" | "nothingLeft" | "ready";
+export type { ReturnStatus } from "./screenStatus";
 
 export interface ReturnScreen {
   readonly status: ReturnStatus;
@@ -46,6 +48,9 @@ export function useReturnScreen(): ReturnScreen {
     })),
   );
   const load = useTransitStore((state) => state.load);
+  // Whether the package is on the phone: the event row it writes (read by useLineupLoader).
+  const lineupStatus = useLineupStore((state) => state.loadStatus);
+  const downloadedAt = useLineupStore((state) => state.event?.downloadedAt ?? null);
 
   useEffect(() => {
     void load();
@@ -93,14 +98,13 @@ export function useReturnScreen(): ReturnScreen {
     void load();
   }, [load]);
 
-  let status: ReturnStatus = "ready";
-  if (stops.length === 0) {
-    if (loadStatus === "idle" || loadStatus === "loading") status = "loading";
-    else if (loadStatus === "error") status = "error";
-    else status = "noData";
-  } else if (rows.length === 0) {
-    status = Object.keys(departures).length === 0 ? "noData" : "nothingLeft";
-  }
+  const status = returnStatusOf({
+    loadStatus,
+    stopCount: stops.length,
+    timetableCount: Object.keys(departures).length,
+    rowCount: rows.length,
+    packageOnPhone: packageOnPhoneOf(lineupStatus, downloadedAt),
+  });
 
   return {
     status,

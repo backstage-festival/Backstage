@@ -3,7 +3,10 @@ import { useCallback, useMemo } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { A11Y_GROUP } from "@/components/a11yGroup";
 import { Button } from "@/components/Button";
+import { InertContext } from "@/components/inert";
+import { ConnectionBar } from "@/components/ConnectionBar";
 import { LeaveNowAlert } from "@/components/LeaveNowAlert";
 import { PerformanceCard } from "@/components/PerformanceCard";
 import { PlanNoteRow } from "@/components/PlanNoteRow";
@@ -13,6 +16,7 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { useSystemReduceMotion } from "@/components/motion";
 import { SettingSwitch } from "@/components/SettingSwitch";
 import { useAccessibilityPreview } from "@/hooks/useAccessibilityPreview";
+import { useConnectionBar } from "@/hooks/useConnectionBar";
 import {
   type LeaveNowAlertSetting,
   type SettingsError,
@@ -77,14 +81,23 @@ function LivePreview() {
   const { alert, card } = useAccessibilityPreview();
   return (
     <View
-      accessible
+      {...A11Y_GROUP}
       accessibilityLabel={t.a11y.preview}
       pointerEvents="none"
       style={[styles.preview, { borderColor: theme.colors.border, borderWidth: theme.borderWidth.hairline }]}
     >
-      {alert ? <LeaveNowAlert {...alert} preview onGuide={noop} onSnooze={noop} onMute={noop} /> : null}
-      {/* E11: the card in conflict, without the add button – the status tag shows the patterns. */}
-      {card ? <PerformanceCard {...card} showPlanToggle={false} onPress={noop} onTogglePlan={noop} /> : null}
+      {/*
+        The group label above is the only stop. The inner View hides the picture from TalkBack
+        (no-hide-descendants on the outer View would hide its label too); InertContext takes the
+        preview's Pressables out of the Tab order (inert.ts).
+      */}
+      <InertContext.Provider value>
+        <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={styles.previewBody}>
+          {alert ? <LeaveNowAlert {...alert} preview onGuide={noop} onSnooze={noop} onMute={noop} /> : null}
+          {/* E11: the card in conflict, without the add button – the status tag shows the patterns. */}
+          {card ? <PerformanceCard {...card} showPlanToggle={false} onPress={noop} onTogglePlan={noop} /> : null}
+        </View>
+      </InertContext.Provider>
     </View>
   );
 }
@@ -109,6 +122,7 @@ export default function AccessibilityScreen() {
   const textSizeValue = useMemo(() => [textSize], [textSize]);
   const snoozeValue = useMemo(() => [snoozeChoiceOf(snoozeMinutes)], [snoozeMinutes]);
   const note = errorNote(lastError);
+  const bar = useConnectionBar();
 
   const onHighContrast = useCallback((value: boolean) => void update("highContrast", value), []);
   const onColorVision = useCallback((value: boolean) => void update("colorVisionMode", value), []);
@@ -126,7 +140,7 @@ export default function AccessibilityScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]} edges={["top", "bottom"]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <Button
           label={t.back}
           variant="link"
@@ -204,6 +218,8 @@ export default function AccessibilityScreen() {
           onChange={onSnooze}
         />
       </ScrollView>
+      {/* K: the ConnectionBar on every screen, also outside the tabs (S10 8, E11). */}
+      <ConnectionBar {...bar} />
     </SafeAreaView>
   );
 }
@@ -214,5 +230,6 @@ const styles = StyleSheet.create({
   content: { padding: spacing.screen, paddingBottom: spacing.s12 },
   title: { marginTop: spacing.s3 },
   below: { marginTop: spacing.s3 },
-  preview: { gap: spacing.s3, padding: spacing.s4, borderRadius: radius.pass },
+  preview: { padding: spacing.s4, borderRadius: radius.pass },
+  previewBody: { gap: spacing.s3 },
 });

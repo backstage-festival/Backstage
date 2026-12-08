@@ -17,6 +17,8 @@ export interface CrewItemsInput {
   readonly messages: readonly OutboxMessage[];
   readonly currentUserId: string;
   readonly pendingIds: ReadonlySet<string>;
+  /** Store clientKeys: a sent message keeps its `local-<n>` key after the id swap. */
+  readonly clientKeys: ReadonlyMap<string, string>;
   readonly now: Date;
   readonly deliveryStateOf: (message: OutboxMessage, now: Date) => MessageDeliveryState;
   /** Shown above crew bubbles. */
@@ -28,14 +30,15 @@ export interface CrewItemsInput {
  * oldest message of each day, so on screen it sits above that day.
  */
 export function buildCrewItems(input: CrewItemsInput): readonly CrewItem[] {
-  const { messages, currentUserId, pendingIds, now, deliveryStateOf, senderName } = input;
+  const { messages, currentUserId, pendingIds, clientKeys, now, deliveryStateOf, senderName } = input;
   const items: CrewItem[] = [];
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const message = messages[i];
     if (message === undefined) continue;
     items.push({
       type: "message",
-      key: message.id,
+      // Stable across the local-<n> → real id swap: no remount, no jump.
+      key: clientKeys.get(message.id) ?? message.id,
       bubble: toMessageBubbleProps(message, {
         currentUserId,
         deliveryState: deliveryStateOf(message, now),

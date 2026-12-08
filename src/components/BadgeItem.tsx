@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle } from "@/theme/theme";
@@ -46,7 +47,7 @@ function BadgeItemBase({ name, state, detail, isNew, icon, accessibilityLabel, t
   return (
     <View
       testID={testID}
-      accessible
+      {...A11Y_GROUP}
       accessibilityRole="text"
       accessibilityLabel={accessibilityLabel}
       style={[

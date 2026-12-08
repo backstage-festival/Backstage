@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { A11Y_GROUP } from "@/components/a11yGroup";
 import { Button } from "@/components/Button";
 import { ConnectionBar } from "@/components/ConnectionBar";
 import { Icon } from "@/components/Icon";
@@ -106,8 +107,9 @@ function FestivalPass() {
 
 /**
  * „✓ min. 8 znaków  ✓ cyfra” under the password while registering (E01: mono).
- * Met = success tick; unmet = tick and text in textDisabled, so the difference
- * is not carried by hue alone. After a refused send (`tried`) an unmet hint is
+ * Met = success tick; unmet = a dash and textSecondary (H01: textDisabled is for
+ * inactive controls only, 3,7:1) – the shape, not the hue, tells them apart.
+ * After a refused send (`tried`) an unmet hint is
  * the error: × and text in colors.error – it replaces the text under the field.
  * TalkBack reads „spełnione / niespełnione”.
  */
@@ -121,16 +123,17 @@ function PasswordHints({ password, tried }: { password: string; tried: boolean }
   ];
   return (
     <View
-      accessible
+      {...A11Y_GROUP}
       accessibilityLabel={items.map((item) => a.a11y.check(item.label, item.met)).join(", ")}
       style={styles.hints}
     >
       {items.map((item) => {
         const failed = tried && !item.met;
-        const unmetColor = failed ? c.error : c.textDisabled;
+        const unmetColor = failed ? c.error : c.textSecondary;
+        const iconName = item.met ? "inPlan" : failed ? "close" : "minus";
         return (
           <View key={item.label} style={styles.hint}>
-            <Icon name={failed ? "close" : "inPlan"} size={size.iconSmall} color={item.met ? c.success : unmetColor} />
+            <Icon name={iconName} size={size.iconSmall} color={item.met ? c.success : unmetColor} />
             <Text allowFontScaling={false} style={[textStyle("statusMeta", level), { color: item.met ? c.textSecondary : unmetColor }]}>
               {item.label}
             </Text>

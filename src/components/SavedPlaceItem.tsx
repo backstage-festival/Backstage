@@ -1,17 +1,23 @@
 import { memo, useCallback, useMemo } from "react";
 import { type AccessibilityActionEvent, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { size, spacing, textStyle } from "@/theme/theme";
 import type { SavedPlaceItemProps } from "@/types/components";
 
 import { Button } from "./Button";
+import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { PASS_CONTENT_LEFT, PassFrame } from "./PassFrame";
 
 const PENDING_OPACITY = 0.6;
+/** 100 % text: the row name stays on 1 line (fixed 72), the description wraps to at most 2 (L-Listy / C08). */
+const NAME_LINES_FIXED = 1;
+const META_LINES_FIXED = 2;
 
 const t = strings.tent;
 
@@ -74,7 +80,7 @@ function TentPass(props: SavedPlaceItemProps) {
       <PassFrame band={t.passBand(savedAt)} {...(testID ? { testID } : null)}>
         <View style={styles.passBody}>
           <View style={styles.passTop}>
-            <View accessible accessibilityLabel={accessibilityLabel} {...actions} style={styles.passText}>
+            <View {...A11Y_GROUP} accessibilityLabel={accessibilityLabel} {...actions} style={styles.passText}>
               <Text allowFontScaling={false} style={[textStyle("passName", level), { color: c.textOnLaminate }]}>
                 {label}
               </Text>
@@ -117,8 +123,14 @@ function TentPass(props: SavedPlaceItemProps) {
 }
 
 /**
- * C08 row: columns icon 24 · text 1fr · distance auto · ⋯ · chevron 24, gap 12,
- * min. 72. The whole row opens guidance; ⋯ (nested) opens the menu.
+ * C08 row: columns icon 24 · text 1fr · distance auto · ⋯ · chevron 24, gap 12.
+ * The whole row opens guidance; ⋯ (nested) opens the menu.
+ * 100 % text (L-Listy / E07): fixed size.listRowMin, the name is cut to 1 line (the
+ * full name stays in accessibilityLabel and in guidance), the description wraps to at
+ * most 2 lines and the vertical padding shrinks to 4 so they fit: name 26 + gap 4 +
+ * 2 × 16 = 62 ≤ 72 − 2 × 4 (one line: 46, centred as before). The separator is the
+ * list's ItemSeparatorComponent, so the row stride is 72 + hairline.
+ * 150 / 200 %: min. 72, height by content.
  * 200 %: icon and distance on top, then name and description (C08).
  */
 function PlaceRow(props: SavedPlaceItemProps) {
@@ -126,9 +138,11 @@ function PlaceRow(props: SavedPlaceItemProps) {
   const { theme, level } = useTheme();
   const c = theme.colors;
   const actions = usePlaceActions(props);
+  const focus = useFocusRing();
   const open = useCallback(() => onPress(id), [onPress, id]);
   const more = useCallback(() => onMore(id), [onMore, id]);
   const stacked = level === 2;
+  const fixed = level === 0;
   const meta = pending ? t.saving : description ? `${description}${strings.common.separator}${t.savedAt(savedAt)}` : t.savedAt(savedAt);
 
   const distanceText = distance ? (
@@ -144,10 +158,18 @@ function PlaceRow(props: SavedPlaceItemProps) {
   );
   const text = (
     <View style={stacked ? styles.rowTextStacked : styles.rowText}>
-      <Text allowFontScaling={false} style={[textStyle("rowName", level), { color: c.textPrimary }]}>
+      <Text
+        allowFontScaling={false}
+        {...(fixed ? { numberOfLines: NAME_LINES_FIXED, ellipsizeMode: "tail" as const } : null)}
+        style={[textStyle("rowName", level), { color: c.textPrimary }]}
+      >
         {label}
       </Text>
-      <Text allowFontScaling={false} style={[textStyle("tagMeta", level), { color: c.textSecondary }]}>
+      <Text
+        allowFontScaling={false}
+        {...(fixed ? { numberOfLines: META_LINES_FIXED } : null)}
+        style={[textStyle("tagMeta", level), { color: c.textSecondary }]}
+      >
         {meta}
       </Text>
     </View>
@@ -157,6 +179,8 @@ function PlaceRow(props: SavedPlaceItemProps) {
     <Pressable
       testID={testID}
       onPress={open}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       disabled={pending}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
@@ -165,7 +189,7 @@ function PlaceRow(props: SavedPlaceItemProps) {
       {...actions}
       style={({ pressed }) => [
         styles.row,
-        { minHeight: size.listRowMin, borderBottomColor: c.divider, borderBottomWidth: theme.borderWidth.hairline },
+        fixed ? styles.rowFixed : styles.rowFlexible,
         stacked ? styles.rowStacked : null,
         pressed ? { backgroundColor: c.surfaceRaised } : null,
         pending ? styles.pending : null,
@@ -190,6 +214,7 @@ function PlaceRow(props: SavedPlaceItemProps) {
           {trailing}
         </>
       )}
+      <FocusRing visible={focus.focused} radius={0} placement="list" />
     </Pressable>
   );
 }
@@ -214,7 +239,9 @@ const styles = StyleSheet.create({
   distance: { flexDirection: "row", alignItems: "center", gap: spacing.s2, flexShrink: 1 },
   shrink: { flexShrink: 1 },
   more: { margin: -MORE_OVERHANG },
-  row: { flexDirection: "row", alignItems: "center", gap: spacing.s3, paddingVertical: spacing.s3 },
+  row: { flexDirection: "row", alignItems: "center", gap: spacing.s3 },
+  rowFixed: { height: size.listRowMin, paddingVertical: spacing.s1 },
+  rowFlexible: { minHeight: size.listRowMin, paddingVertical: spacing.s3 },
   rowStacked: { flexDirection: "column", alignItems: "stretch" },
   rowTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   rowTopEnd: { flexDirection: "row", alignItems: "center", gap: spacing.s3 },

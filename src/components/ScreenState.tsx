@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { useDelayedFlag } from "@/hooks/useDelayedFlag";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -42,7 +43,7 @@ function Skeleton() {
     </View>
   );
   return (
-    <View style={styles.skeleton} accessible accessibilityLabel={strings.screen.loading} accessibilityLiveRegion="polite">
+    <View style={styles.skeleton} {...A11Y_GROUP} accessibilityLabel={strings.screen.loading} accessibilityLiveRegion="polite">
       <Text allowFontScaling={false} style={[textStyle("sectionLabel", level), { color: c.textSecondary }]}>
         {strings.screen.loading}
       </Text>

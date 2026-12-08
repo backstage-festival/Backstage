@@ -16,9 +16,7 @@ import {
 
 export interface ScheduleStoreDeps {
   readonly addToSchedule: Pick<AddToScheduleUseCase, "execute">;
-  // TODO(#22/#32): provided by DI
   readonly loadSchedule: (userId: string) => Promise<readonly ScheduleItem[]>;
-  // TODO(#22/#32): provided by DI
   readonly removeFromSchedule: (
     userId: string,
     concertId: string,

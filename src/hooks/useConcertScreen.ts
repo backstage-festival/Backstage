@@ -38,6 +38,7 @@ import {
   toConcertPassProps,
 } from "./concertCard";
 import { passSerial, stageCodesOf } from "./planRows";
+import { lookupStatusOf } from "./screenStatus";
 import { toPlanNote } from "./usePlanScreen";
 import { bearingBetween, formatDistance, relativeAngle, spokenDistance, walkMinutes } from "./tentRows";
 import { useHeading, usePosition } from "./useLocation";
@@ -68,7 +69,10 @@ export interface CheckInBlock {
 
 export type ConcertScreen =
   | { readonly status: "loading" }
+  /** Unknown id, or no id in the link. */
   | { readonly status: "notFound" }
+  /** The line-up could not be read – „Ponów” reads it again. */
+  | { readonly status: "loadError"; readonly retry: () => void }
   | {
       readonly status: "ready";
       readonly pass: ConcertPassProps;
@@ -213,6 +217,10 @@ export function useConcertScreen(concertId: string | null): ConcertScreen {
     void store.checkIn(userId, eventId, concertId);
   }, [concertId, userId, eventId]);
 
+  const reloadLineup = useCallback(() => {
+    void lineupStore.getState().load(eventId);
+  }, [eventId]);
+
   const planNote = useMemo(() => {
     if (concertId === null || scheduleError === null) return null;
     if (scheduleError.kind === "loadFailed" || scheduleError.kind === "notLoaded") return null;
@@ -220,10 +228,11 @@ export function useConcertScreen(concertId: string | null): ConcertScreen {
     return toPlanNote(scheduleError, stages);
   }, [scheduleError, concertId, stages]);
 
-  if (concertId === null) return { status: "notFound" };
-  if (concert === undefined || stage === undefined || pass === null || status === null) {
-    return loadStatus === "idle" || loadStatus === "loading" ? { status: "loading" } : { status: "notFound" };
-  }
+  const lookup = lookupStatusOf({ id: concertId, found: concert !== undefined && stage !== undefined, loadStatus });
+  if (lookup === "loadError") return { status: "loadError", retry: reloadLineup };
+  if (lookup !== "ready") return { status: lookup };
+  // Narrowing only: with the concert and its stage found, pass and status are built.
+  if (concertId === null || pass === null || status === null) return { status: "notFound" };
 
   const distanceText = distanceM === null ? strings.tent.noDistance : formatDistance(distanceM);
   let hint: string = t.a11y.checkInHint;

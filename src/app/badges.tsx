@@ -1,18 +1,21 @@
 import { router } from "expo-router";
 import { memo, useCallback, useMemo } from "react";
-import { FlatList, type ListRenderItem, ScrollView, StyleSheet, Text, View } from "react-native";
+import { FlatList, type LayoutChangeEvent, type ListRenderItem, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { A11Y_GROUP } from "@/components/a11yGroup";
 import { BadgeItem } from "@/components/BadgeItem";
 import { Button } from "@/components/Button";
-import { CheckInRow } from "@/components/CheckInRow";
+import { CHECK_IN_ROW_HEIGHT, CheckInRow } from "@/components/CheckInRow";
 import { ConnectionBar } from "@/components/ConnectionBar";
 import { ScreenState, type ScreenStateKind } from "@/components/ScreenState";
 import { SectionHeader } from "@/components/SectionHeader";
 import { CHECK_IN_RADIUS_METERS } from "@/domain/utils/geofence";
 import type { BadgeItemData, BadgesHeader, CheckInRowData } from "@/hooks/badgeRows";
+import { uniformRows } from "@/hooks/fixedRowLayout";
 import { type BadgesScreen as BadgesScreenData, useBadgesScreen } from "@/hooks/useBadgesScreen";
 import { useConnectionBar } from "@/hooks/useConnectionBar";
+import { useFixedRowLayout } from "@/hooks/useFixedRowLayout";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { spacing, textStyle } from "@/theme/theme";
@@ -21,6 +24,10 @@ const t = strings.badgesScreen;
 
 /** S09: 8 between tiles; C07: 3 columns, 2 when the text is enlarged. */
 const GRID_GAP = spacing.s2;
+/** contentContainerStyle padding – the list offsets start below it. */
+const LIST_PADDING = spacing.screen;
+/** L-Listy / CheckInRow: 72 at 100 % text, the hairline is inside the row (no separator). */
+const CHECK_IN_ROWS = uniformRows(CHECK_IN_ROW_HEIGHT);
 
 const goBack = (): void => router.back();
 const keyOf = (row: CheckInRowData): string => row.key;
@@ -47,7 +54,7 @@ const TitleRow = memo(function TitleRow({ header, eventName }: { header: BadgesH
   const c = theme.colors;
   return (
     <View
-      accessible
+      {...A11Y_GROUP}
       accessibilityRole="header"
       accessibilityLabel={header.accessibilityLabel}
       style={[styles.titleRow, level > 0 ? styles.titleStacked : null]}
@@ -112,10 +119,10 @@ const BadgeGrid = memo(function BadgeGrid({ items }: { items: readonly BadgeItem
   );
 });
 
-function ListHeader({ screen }: { screen: BadgesScreenData }) {
+function ListHeader({ screen, onLayout }: { screen: BadgesScreenData; onLayout: (event: LayoutChangeEvent) => void }) {
   const { theme } = useTheme();
   return (
-    <View>
+    <View onLayout={onLayout}>
       <BackButton />
       <View style={styles.title}>
         <TitleRow header={screen.header} eventName={screen.eventName} />
@@ -189,6 +196,7 @@ export default function BadgesScreen() {
     ),
     [],
   );
+  const { onHeaderLayout, getItemLayout } = useFixedRowLayout<CheckInRowData>(CHECK_IN_ROWS, LIST_PADDING);
 
   return (
     <SafeAreaView edges={["top", "bottom"]} style={[styles.screen, { backgroundColor: theme.colors.background }]}>
@@ -198,8 +206,9 @@ export default function BadgesScreen() {
           data={screen.rows}
           keyExtractor={keyOf}
           renderItem={renderItem}
+          getItemLayout={getItemLayout}
           contentContainerStyle={styles.content}
-          ListHeaderComponent={<ListHeader screen={screen} />}
+          ListHeaderComponent={<ListHeader screen={screen} onLayout={onHeaderLayout} />}
           ListFooterComponent={<Definition />}
         />
       ) : (
@@ -217,7 +226,7 @@ export default function BadgesScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: spacing.screen, paddingBottom: spacing.section },
+  content: { padding: LIST_PADDING, paddingBottom: spacing.section },
   stateContent: { paddingBottom: spacing.section },
   stateBack: { paddingHorizontal: spacing.screen, paddingTop: spacing.screen },
   title: { marginTop: spacing.s3, marginBottom: spacing.s4 },

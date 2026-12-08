@@ -10,9 +10,7 @@ import { DomainError } from "@/domain/errors/DomainError";
  * screens to someone with a wrong password.
  */
 export interface AuthStoreDeps {
-  // TODO(#32): LoginUseCase / RegisterUseCase
   readonly login: (login: string, password: string) => Promise<User>;
-  // TODO(#32): LoginUseCase / RegisterUseCase
   readonly register: (login: string, password: string) => Promise<User>;
 }
 

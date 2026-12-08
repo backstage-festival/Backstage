@@ -6,12 +6,13 @@ import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle } from "@/theme/theme";
 import type { TextFieldProps } from "@/types/components";
 
+import { fieldFrame } from "./focusRingGeometry";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 
-/** S01: error frame 2.5 dp. */
-const ERROR_BORDER = 2.5;
 const ERROR_ICON = 16;
+const PAD_LEFT = spacing.s3;
+const PAD_RIGHT = spacing.s1;
 
 export interface TextFieldElementProps extends TextFieldProps {
   /** The screen moves focus back to the field after a failed login. */
@@ -23,6 +24,8 @@ export interface TextFieldElementProps extends TextFieldProps {
  * the field (E01: mono uppercase). Password fields get a frameless eye / eyeOff button („Pokaż hasło” /
  * „Ukryj hasło”). TalkBack: „Hasło, hasło ukryte” + „pole edycji” from Android;
  * the error is part of the label, so it is read when the focus comes back.
+ * Frame (fieldFrame): E01 light colors.focus frame while focused, S01 error
+ * frame 2.5 wins; the padding gives back the extra width, so the text stays put.
  */
 export function TextField({
   ref,
@@ -45,9 +48,13 @@ export function TextField({
   const { theme, level } = useTheme();
   const c = theme.colors;
   const [hidden, setHidden] = useState(true);
+  const [focused, setFocused] = useState(false);
+  const onFocus = useCallback(() => setFocused(true), []);
+  const onBlur = useCallback(() => setFocused(false), []);
   const toggle = useCallback(() => setHidden((value) => !value), []);
   const showError = error !== undefined || invalid;
   const masked = secure && hidden;
+  const frame = fieldFrame({ focused, error: showError }, c, theme.borderWidth);
 
   const baseLabel = masked ? strings.auth.a11y.passwordHidden(label) : label;
   const spokenError = error ?? accessibilityError;
@@ -67,8 +74,10 @@ export function TextField({
           styles.box,
           {
             minHeight: Math.max(size.input, size.control[level]),
-            borderColor: showError ? c.error : c.border,
-            borderWidth: showError ? ERROR_BORDER : theme.borderWidth.control,
+            borderColor: frame.borderColor,
+            borderWidth: frame.borderWidth,
+            paddingLeft: PAD_LEFT - frame.extra,
+            paddingRight: Math.max(0, PAD_RIGHT - frame.extra),
             backgroundColor: c.surface,
           },
         ]}
@@ -78,6 +87,8 @@ export function TextField({
           testID={testID}
           value={value}
           onChangeText={onChangeText}
+          onFocus={onFocus}
+          onBlur={onBlur}
           editable={editable}
           secureTextEntry={masked}
           autoComplete={autoComplete}
@@ -123,8 +134,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderRadius: radius.button,
-    paddingLeft: spacing.s3,
-    paddingRight: spacing.s1,
   },
   input: { flex: 1, paddingVertical: spacing.s2 },
   error: { flexDirection: "row", alignItems: "flex-start", gap: spacing.s1 },

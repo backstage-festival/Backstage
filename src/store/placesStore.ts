@@ -12,13 +12,12 @@ import { type LoadStatus, mergePending, unionIds, withId, withoutId } from "./op
 export interface PlacesStoreDeps {
   readonly savePlace: Pick<SavePlaceUseCase, "execute">;
   readonly location: Pick<ILocationService, "requestPermissions" | "getCurrentPosition">;
-  // TODO(#32): ISavedPlaceRepository.getForUser via DI
   readonly loadPlaces: (userId: string) => Promise<readonly SavedPlace[]>;
-  // TODO(#32): ISavedPlaceRepository.remove via DI – no use case yet (question to Marceli)
+  // ISavedPlaceRepository.remove via DI – no use case yet (question to Marceli)
   readonly removePlace: (placeId: string) => Promise<void>;
   /**
-   * Rename = ISavedPlaceRepository.save with the same id (upsert).
-   * TODO(#32): confirm save() is an upsert, or add a rename use case (question to Marceli).
+   * Rename = ISavedPlaceRepository.save with the same id: save() is an upsert
+   * (ON CONFLICT(id) DO UPDATE), so DI passes it straight through.
    */
   readonly renamePlace: (place: SavedPlace) => Promise<void>;
 }

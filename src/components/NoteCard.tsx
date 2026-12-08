@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle } from "@/theme/theme";
 
@@ -19,7 +20,7 @@ export function NoteCard({ title, body }: NoteCardProps) {
   const label = statusTagLabel(title, "warning", theme);
   return (
     <View
-      accessible
+      {...A11Y_GROUP}
       accessibilityLabel={`${label}. ${body}`}
       style={[styles.card, { borderColor: c.warning, borderWidth: theme.borderWidth.control }]}
     >

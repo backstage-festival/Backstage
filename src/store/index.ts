@@ -26,6 +26,7 @@ import {
 import { createLineupStore, type LineupState } from "./lineupStore";
 import { createMessageStore, type MessageState } from "./messageStore";
 import { createPlacesStore, type PlacesState } from "./placesStore";
+import { reloadAfterDownload } from "./reloadAfterDownload";
 import { resetOnLogout } from "./resetOnLogout";
 import { createScheduleStore, type ScheduleState } from "./scheduleStore";
 import { createSettingsStore, type SettingsState } from "./settingsStore";
@@ -52,14 +53,25 @@ export const transitStore = createTransitStore(transitDeps);
 // after the S02 modal closes.
 export const dataPackStore = createDataPackStore(dataPackDeps);
 
-// App-lifetime subscription: the network came back during load(), when onOnline's
-// startIfArmed() was rejected – start once the load ends.
+// App-lifetime subscriptions on the data pack. Here, not in a hook: they run whether
+// or not the tabs are mounted (the download goes on after the S02 modal closes), and
+// this file is where stores are wired to each other.
+
+// The network came back during load(), when onOnline's startIfArmed() was
+// rejected – start once the load ends.
 dataPackStore.subscribe((state, previous) => {
   if (
     shouldAutoStartAfterLoad(previous, state, connectionStore.getState().online)
   ) {
     void dataPackStore.getState().startIfArmed();
   }
+});
+
+// A download just saved the package: read the line-up (Plan, ConnectionBar) and the
+// stops and departures (Powrót) again – once per finished download, not on failure or stop.
+reloadAfterDownload(dataPackStore, {
+  reloadLineup: (eventId) => void lineupStore.getState().load(eventId),
+  reloadTransit: () => void transitStore.getState().load(),
 });
 
 export const badgesStore = createBadgesStore(badgesDeps);

@@ -1,6 +1,7 @@
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { A11Y_GROUP } from "@/components/a11yGroup";
 import { Button } from "@/components/Button";
 import { ConnectionBar } from "@/components/ConnectionBar";
 import { DatasetRow } from "@/components/DatasetRow";
@@ -73,7 +74,7 @@ function ErrorBanner({ banner }: { banner: PrepareBanner }) {
   const c = theme.colors;
   return (
     <View
-      accessible
+      {...A11Y_GROUP}
       accessibilityLabel={banner.accessibilityLabel}
       accessibilityLiveRegion="polite"
       style={[
@@ -151,7 +152,7 @@ function ProgressSummary({ summary }: { summary: ProgressSummaryData }) {
   };
   return (
     <View
-      accessible
+      {...A11Y_GROUP}
       accessibilityLabel={summary.accessibilityLabel}
       style={[
         styles.summary,

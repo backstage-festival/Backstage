@@ -112,6 +112,8 @@ export type ConnectionBarSyncKind = "messages" | "datasets";
 export interface ConnectionBarProps {
   state: ConnectionBarState;
   detail: string; // „Dane z 14:05”
+  /** 200 %: shorter detail for the one-line bar („14:05”); default `detail`. */
+  compactDetail?: string;
   queued: number;
   syncProgress?: { done: number; total: number };
   trailing?: string; // „Odświeżę sam”
@@ -189,6 +191,11 @@ export interface ButtonProps {
   width: "fill" | "hug";
   /** Read by TalkBack; when disabled without disabledReason it carries the reason (no visible text). */
   accessibilityHint?: string;
+  /**
+   * TalkBack label when the visible word is not enough – C09 destructive:
+   * verb + object („Usuń Parking P2” for a visible „Usuń”). Default: label.
+   */
+  accessibilityLabel?: string;
   /** link only: underlined label (S01). */
   underline?: boolean;
   /** Toggle that is on (S05 „W planie”): read as „wybrany”; secondary on dark gets the laminate fill. */
@@ -305,6 +312,8 @@ export interface LeaveNowAlertProps {
   meta: string; // „Wilga i Fale · 20:15 · 450 m”
   /** Read once when the alert appears (C02 „ogłoszenie”). */
   announcement: string;
+  /** The texts as one TalkBack stop (eyebrow → title → meta, full sentences; leaveNowTextLabel). */
+  textLabel: string;
   mode: LeaveNowAlertMode;
   snoozeMinutes: 5 | 10 | 15;
   canSnooze: boolean;
@@ -374,7 +383,8 @@ export interface SavedPlaceItemProps {
 /* C06 · CompassArrow                                                   */
 /* ------------------------------------------------------------------ */
 
-export type CompassState = "guiding" | "near" | "calibrating" | "noHeading";
+/** locating: no GPS fix yet; noFix: none within POSITION_WAIT_MS (07b, S07 „Brak sygnału GPS”). */
+export type CompassState = "guiding" | "near" | "calibrating" | "noHeading" | "locating" | "noFix";
 
 export interface CompassArrowProps {
   state: CompassState;
@@ -449,6 +459,8 @@ export interface ConfirmDialogProps {
   /** Safe choice – gets the default TalkBack focus („Zostaw”). */
   cancelLabel: string;
   confirmLabel: string; // destructive
+  /** C09 destructive: TalkBack label verb + object („Usuń Parking P2”); default confirmLabel. */
+  confirmAccessibilityLabel?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }

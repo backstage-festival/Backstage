@@ -7,6 +7,7 @@ import { strings } from "@/strings";
 import type { LeaveNowAlertProps } from "@/types/components";
 import type { LeaveTimeAlert } from "@/use-cases/CalculateLeaveTimeUseCase";
 
+import { leaveNowTextLabel } from "./leaveNowText";
 import { useSession } from "./useSession";
 
 export type LeaveNowAlertData = Omit<
@@ -97,12 +98,15 @@ export function leaveNowAlertData(
     kind: "stage",
     eyebrow: strings.leaveNow.eyebrow(minutes, stageName),
     meta: strings.leaveNow.meta(artist, formatTime(startsAt), distanceMeters),
-    announcement: strings.leaveNow.a11y.announce(
-      artist,
-      stageName,
+    announcement: strings.leaveNow.a11y.announce(artist, stageName, minutes, distanceMeters),
+    textLabel: leaveNowTextLabel({
       minutes,
-      distanceMeters,
-    ),
+      stageName,
+      artist,
+      time: formatTime(startsAt),
+      distanceM: distanceMeters,
+      mode: settings.mode,
+    }),
     mode: settings.mode,
     snoozeMinutes: settings.snoozeMinutes,
     // C02: „Za 5 min” is disabled with less than 5 min left – generalised to the S10 snooze length.

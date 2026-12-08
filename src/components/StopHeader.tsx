@@ -1,6 +1,8 @@
+import { FocusRing } from "./FocusRing";
 import { memo } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { spacing, textStyle } from "@/theme/theme";
@@ -30,10 +32,13 @@ function StopHeaderBase({ name, meta, freshness, onGuide, first = true }: StopHe
   const { theme, level } = useTheme();
   const c = theme.colors;
   const headerMeta = freshness === "stale" ? strings.transit.byTimetable : meta;
+  const focus = useFocusRing();
 
   return (
     <Pressable
       onPress={onGuide}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       accessibilityRole="header"
       accessibilityLabel={strings.transit.a11y.header(name, headerMeta)}
       accessibilityHint={strings.transit.a11y.guideHint}
@@ -50,6 +55,7 @@ function StopHeaderBase({ name, meta, freshness, onGuide, first = true }: StopHe
       <Text allowFontScaling={false} style={[textStyle("tag", level), { color: c.textSecondary }]}>
         {headerMeta}
       </Text>
+      <FocusRing visible={focus.focused} radius={0} placement="list" />
     </Pressable>
   );
 }

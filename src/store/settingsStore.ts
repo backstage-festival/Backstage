@@ -44,7 +44,6 @@ const SETTING_KEYS: readonly SettingKey[] = [
 ];
 
 export interface SettingsStoreDeps {
-  // TODO(#32): settings repository / use case – no contract in src/domain yet.
   /** null = the user has no saved row yet, defaults apply. */
   readonly loadSettings: (
     userId: string,
@@ -52,7 +51,6 @@ export interface SettingsStoreDeps {
   /**
    * Writes one key only, so a write never carries optimistic values of other keys
    * (a rollback would leave RAM and storage out of sync).
-   * TODO(#32): UPDATE of one user_settings column – no contract in src/domain yet.
    */
   readonly saveSetting: <K extends SettingKey>(
     userId: string,
