@@ -48,7 +48,8 @@ export const connectionStore = createConnectionStore({
 // Event, transit and dataset data, not user data: left out of resetOnLogout on purpose.
 export const lineupStore = createLineupStore(lineupDeps);
 export const transitStore = createTransitStore(transitDeps);
-// event comes from the session.
+// Datasets on the phone. The download runs here, not in a component – it goes on
+// after the S02 modal closes.
 export const dataPackStore = createDataPackStore(dataPackDeps);
 
 // App-lifetime subscription: the network came back during load(), when onOnline's

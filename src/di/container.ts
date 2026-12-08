@@ -92,12 +92,15 @@ interface Services {
   readonly messageGateway: IMessageGateway;
   readonly packageDownloader: EventPackageDownloader;
 }
+// Messages received from the crew are not a user write: FetchCrewMessagesUseCase
+// gets the outbox without the demo switch, so the switch is not spent on a fetch.
+const outboxStorage = new SqliteOutboxRepository();
 // withWriteSwitch: the demo switch (devSwitches.ts) can fail the next user write.
 const repositories: Repositories = {
   event: new SqliteEventRepository(),
   schedule: withWriteSwitch(new SqliteScheduleRepository(), ["add", "remove"]),
   checkIn: withWriteSwitch(new SqliteCheckInRepository(), ["save"]),
-  outbox: withWriteSwitch(new SqliteOutboxRepository(), ["enqueue"]),
+  outbox: withWriteSwitch(outboxStorage, ["enqueue"]),
   user: new SqliteUserRepository(),
   savedPlace: withWriteSwitch(new SqliteSavedPlaceRepository(), [
     "save",
@@ -151,7 +154,7 @@ const useCases = {
     services.network,
   ),
   fetchCrewMessages: new FetchCrewMessagesUseCase(
-    repositories.outbox,
+    outboxStorage,
     services.messageGateway,
     services.network,
   ),

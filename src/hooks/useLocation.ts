@@ -9,7 +9,7 @@ import { createHeadingFeed } from "./headingFeed";
 // From the DI container (#32) – screens never touch src/infrastructure.
 const locationService: ILocationService = container.services.location;
 
-/** TEMP: ILocationService returns no GPS accuracy (GpsFix.accuracyMeters is not exposed) – TODO(#32). */
+/** Known gap: ILocationService returns no GPS accuracy (GpsFix.accuracyMeters is not exposed), so the UI shows a fixed value. */
 export const MOCK_GPS_ACCURACY_M = 8;
 
 /** C06: no heading within this time → the phone has no compass („Brak kompasu”). */
