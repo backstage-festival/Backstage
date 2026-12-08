@@ -108,7 +108,7 @@ export function tentStatusOf({ loadStatus, placeCount, noLocation }: TentStatusI
 /* S08 Powrót                                                           */
 /* ------------------------------------------------------------------ */
 
-export type ReturnStatus = "loading" | "error" | "noData" | "nothingLeft" | "ready";
+export type ReturnStatus = "loading" | "error" | "noData" | "noStopsNearby" | "nothingLeft" | "ready";
 
 export interface ReturnStatusInput {
   readonly loadStatus: LoadStatus;
@@ -117,12 +117,36 @@ export interface ReturnStatusInput {
   readonly timetableCount: number;
   /** Departures still ahead (list rows). */
   readonly rowCount: number;
+  /** Is the event package on the phone (packageOnPhoneOf); null = not known yet. */
+  readonly packageOnPhone: boolean | null;
 }
 
-export function returnStatusOf({ loadStatus, stopCount, timetableCount, rowCount }: ReturnStatusInput): ReturnStatus {
+/**
+ * From lineupStore: the package writes the event row with its downloadedAt.
+ * null while the line-up is still being read – the answer is not known yet.
+ */
+export function packageOnPhoneOf(lineupStatus: LoadStatus, downloadedAt: string | null): boolean | null {
+  if (downloadedAt !== null) return true;
+  return isLoadPending(lineupStatus) ? null : false;
+}
+
+/**
+ * No stops found means two things since #85 (GetNearbyStops looks 500 m around
+ * the real GPS): no package on the phone (noData → „Przygotuj się”), or a
+ * package without a stop near you (noStopsNearby → the map).
+ */
+export function returnStatusOf({
+  loadStatus,
+  stopCount,
+  timetableCount,
+  rowCount,
+  packageOnPhone,
+}: ReturnStatusInput): ReturnStatus {
   if (stopCount === 0) {
     if (isLoadPending(loadStatus)) return "loading";
-    return loadStatus === "error" ? "error" : "noData";
+    if (loadStatus === "error") return "error";
+    if (packageOnPhone === null) return "loading";
+    return packageOnPhone ? "noStopsNearby" : "noData";
   }
   if (rowCount > 0) return "ready";
   return timetableCount === 0 ? "noData" : "nothingLeft";

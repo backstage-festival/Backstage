@@ -18,6 +18,7 @@ import { useScrollTopOnLevelChange } from "@/hooks/useScrollTopOnLevelChange";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { spacing } from "@/theme/theme";
+import { DEFAULT_STOP_RADIUS_METERS } from "@/use-cases/GetNearbyStopsUseCase";
 
 /** contentContainerStyle paddingTop – the list offsets start below it. */
 const LIST_PADDING_TOP = spacing.screen;
@@ -62,6 +63,18 @@ function stateFor(screen: ReturnScreenData): ScreenStateKind | null {
           title: strings.returnScreen.empty.noDataTitle,
           body: strings.returnScreen.empty.noDataBody,
           primary: { label: strings.returnScreen.empty.prepare, onPress: goToPrepare },
+        },
+      };
+    case "noStopsNearby":
+      // Not on S08 / C12: what happened + what to do (C12), the map shows where the stops are.
+      return {
+        kind: "message",
+        empty: {
+          kind: "noDepartures",
+          eyebrow: strings.returnScreen.empty.noDataEyebrow,
+          title: strings.returnScreen.empty.noStopsTitle,
+          body: strings.returnScreen.empty.noStopsBody(DEFAULT_STOP_RADIUS_METERS),
+          primary: { label: strings.returnScreen.empty.showMap, onPress: goToMap },
         },
       };
     case "nothingLeft":

@@ -416,6 +416,10 @@ export const strings = {
       nothingBody:
         "Pierwsze odjazdy rano. Najbliższy postój taksówek: Brama 1.",
       showGate: "Pokaż bramę 1",
+      /** Package on the phone, but no stop within the search radius (not on S08 / C12). */
+      noStopsTitle: "Brak przystanków w pobliżu",
+      noStopsBody: (radiusM: number) => `W promieniu ${radiusM} m nie ma przystanku z pobranego rozkładu.`,
+      showMap: "Pokaż mapę",
       locationEyebrow: "Brak lokalizacji",
       locationTitle: "Nie wiem, gdzie jesteś",
       locationBody: "Włącz lokalizację, żeby znaleźć najbliższe przystanki.",

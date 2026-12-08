@@ -5,6 +5,7 @@ import {
   dataStatusOf,
   guideStatusOf,
   lookupStatusOf,
+  packageOnPhoneOf,
   planStatusOf,
   returnStatusOf,
   tentStatusOf,
@@ -122,12 +123,30 @@ describe("tentStatusOf (S07)", () => {
 
 describe("returnStatusOf (S08)", () => {
   const ret = (p: Partial<Parameters<typeof returnStatusOf>[0]> = {}) =>
-    returnStatusOf({ loadStatus: "ready", stopCount: 2, timetableCount: 2, rowCount: 5, ...p });
+    returnStatusOf({ loadStatus: "ready", stopCount: 2, timetableCount: 2, rowCount: 5, packageOnPhone: true, ...p });
 
   it("without stops: loading, error or no data", () => {
     expect(ret({ stopCount: 0, loadStatus: "loading" })).toBe("loading");
     expect(ret({ stopCount: 0, loadStatus: "error" })).toBe("error");
-    expect(ret({ stopCount: 0 })).toBe("noData");
+    expect(ret({ stopCount: 0, packageOnPhone: false })).toBe("noData");
+  });
+
+  it("no stops with the package on the phone: none within 500 m, not missing data (#85)", () => {
+    expect(ret({ stopCount: 0, packageOnPhone: true })).toBe("noStopsNearby");
+    expect(ret({ stopCount: 0, packageOnPhone: false })).toBe("noData");
+    // The line-up is still being read: no guess, the skeleton stays.
+    expect(ret({ stopCount: 0, packageOnPhone: null })).toBe("loading");
+    // A transit read error wins over both.
+    expect(ret({ stopCount: 0, packageOnPhone: true, loadStatus: "error" })).toBe("error");
+  });
+
+  it("packageOnPhoneOf: event.downloadedAt from lineupStore", () => {
+    expect(packageOnPhoneOf("ready", "2027-06-30T14:02:00+02:00")).toBe(true);
+    expect(packageOnPhoneOf("loading", "2027-06-30T14:02:00+02:00")).toBe(true);
+    expect(packageOnPhoneOf("ready", null)).toBe(false);
+    expect(packageOnPhoneOf("error", null)).toBe(false);
+    expect(packageOnPhoneOf("idle", null)).toBeNull();
+    expect(packageOnPhoneOf("loading", null)).toBeNull();
   });
 
   it("with stops but nothing ahead: no timetable vs nothing left today", () => {
