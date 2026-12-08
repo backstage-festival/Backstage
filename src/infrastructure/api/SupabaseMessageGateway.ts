@@ -34,9 +34,9 @@ export class SupabaseMessageGateway implements IMessageGateway {
       .from("messages")
       .select("id, crew_id, author_id, body, created_at, sent_at")
       .eq("crew_id", crewId)
-      .order("created_at");
+      .order("sent_at");
     if (since !== null) {
-      query = query.gt("created_at", since);
+      query = query.gt("sent_at", since);
     }
 
     const { data, error } = await query;

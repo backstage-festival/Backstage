@@ -1,4 +1,8 @@
-import { BottomTabBar, Tabs, type BottomTabBarProps } from "expo-router/js-tabs";
+import {
+  BottomTabBar,
+  Tabs,
+  type BottomTabBarProps,
+} from "expo-router/js-tabs";
 import { View } from "react-native";
 
 import { ConnectionBar } from "@/components/ConnectionBar";

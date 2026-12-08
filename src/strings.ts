@@ -5,17 +5,24 @@
  */
 
 /** Polish plural form: 1 → one, 2–4 (not 12–14) → few, everything else → many. */
-export function plural(n: number, one: string, few: string, many: string): string {
+export function plural(
+  n: number,
+  one: string,
+  few: string,
+  many: string,
+): string {
   const abs = Math.abs(n);
   if (abs === 1) return one;
   const lastDigit = abs % 10;
   const lastTwo = abs % 100;
-  if (lastDigit >= 2 && lastDigit <= 4 && (lastTwo < 12 || lastTwo > 14)) return few;
+  if (lastDigit >= 2 && lastDigit <= 4 && (lastTwo < 12 || lastTwo > 14))
+    return few;
   return many;
 }
 
 const minutesWord = (n: number) => plural(n, "minuta", "minuty", "minut");
-const messagesWord = (n: number) => plural(n, "wiadomość", "wiadomości", "wiadomości");
+const messagesWord = (n: number) =>
+  plural(n, "wiadomość", "wiadomości", "wiadomości");
 
 export const strings = {
   common: {
@@ -60,12 +67,14 @@ export const strings = {
   plan: {
     stageCode: (stageNumber: number) => `S${stageNumber}`,
     timeRange: (start: string, end: string) => `${start}–${end}`,
-    conflictLine: (stageNumber: number, time: string) => `Kolizja · S${stageNumber} od ${time}`,
+    conflictLine: (stageNumber: number, time: string) =>
+      `Kolizja · S${stageNumber} od ${time}`,
     addToPlan: "Dodaj do planu",
     inPlan: "W planie",
     played: "Zagrane",
     pass: {
-      eyebrow: (stageNumber: number, stageName: string) => `S${stageNumber} · Scena ${stageName} · teraz`,
+      eyebrow: (stageNumber: number, stageName: string) =>
+        `S${stageNumber} · Scena ${stageName} · teraz`,
       remaining: (minutes: number) => `Zostało ${minutes} min`,
       serial: (serial: string) => `Nº ${serial}`,
       alsoNow: (artist: string) => `Też teraz: ${artist}`,
@@ -118,7 +127,8 @@ export const strings = {
       queued: (n: number) =>
         `${n} ${messagesWord(n)} ${plural(n, "czeka", "czekają", "czeka")} na wysłanie.`,
       /** „Wysyłanie wiadomości: 1 z 3.” */
-      syncing: (done: number, total: number) => `Wysyłanie wiadomości: ${done} z ${total}.`,
+      syncing: (done: number, total: number) =>
+        `Wysyłanie wiadomości: ${done} z ${total}.`,
     },
   },
 
@@ -128,7 +138,8 @@ export const strings = {
       queued: (time: string) => `W kolejce · ${time}`,
       sending: "Wysyłanie…",
       sent: (time: string) => `Wysłana ${time}`,
-      stale: (minutesQueued: number) => `Nieaktualna · ${minutesQueued} min w kolejce`,
+      stale: (minutesQueued: number) =>
+        `Nieaktualna · ${minutesQueued} min w kolejce`,
       failed: "Nie wysłano",
     },
     cancelSending: "Anuluj wysyłanie",
@@ -137,7 +148,8 @@ export const strings = {
     delete: "Usuń",
     a11y: {
       /** „Kuba, 21:02: Jesteśmy pod Doki…” */
-      crew: (sender: string, time: string, text: string) => `${sender}, ${time}: ${text}`,
+      crew: (sender: string, time: string, text: string) =>
+        `${sender}, ${time}: ${text}`,
       /** „Ty: Ok, za chwilę będę.” */
       own: (text: string) => `Ty: ${text}`,
       queued: "W kolejce, wyśle się sama.",
@@ -168,7 +180,8 @@ export const strings = {
     approxMinutes: (n: number) => `ok. ${n} min`,
     delay: (n: number) => `Opóźnienie · +${n} min`,
     detour: "Objazd",
-    meta: (distanceM: number, walkMin: number) => `${distanceM} m · ${walkMin} min`,
+    meta: (distanceM: number, walkMin: number) =>
+      `${distanceM} m · ${walkMin} min`,
     kind: {
       tram: "Tramwaj",
       bus: "Autobus",
@@ -218,13 +231,15 @@ export const strings = {
     /** Mon–Sun short names, index = Date.getUTCDay(). */
     weekdays: ["Nd", "Pn", "Wt", "Śr", "Czw", "Pt", "Sob"],
     /** „Pt 2.07” */
-    day: (weekday: string, day: number, month: string) => `${weekday} ${day}.${month}`,
+    day: (weekday: string, day: number, month: string) =>
+      `${weekday} ${day}.${month}`,
     /** „Pt 2.07 · 20:03” */
     eyebrow: (day: string, time: string) => `${day} · ${time}`,
     now: (time: string) => `Teraz · ${time}`,
     next: "Dalej",
     played: (n: number) => `Zagrane · ${n}`,
-    alsoNow: (artist: string, stageNumber: number) => `${artist} · S${stageNumber}`,
+    alsoNow: (artist: string, stageNumber: number) =>
+      `${artist} · S${stageNumber}`,
     dayGroup: "Dzień festiwalu",
     scopeGroup: "Zakres",
     scopeAll: "Wszystko",
@@ -243,11 +258,13 @@ export const strings = {
     devPositionHint: "Przełącza testowy GPS: brama, scena, brak sygnału",
     /** TEMP (#32): dev link – the next mocked write fails once (rollback demo). */
     devFailNextWrite: "DEV: następny zapis – błąd",
-    devFailNextWriteHint: "Następny zapis, na przykład check-in albo dodanie do planu, nie uda się i zostanie cofnięty",
+    devFailNextWriteHint:
+      "Następny zapis, na przykład check-in albo dodanie do planu, nie uda się i zostanie cofnięty",
     empty: {
       noPlanEyebrow: (day: string) => `Mój plan · ${day}`,
       noPlanTitle: "Twój plan jest pusty",
-      noPlanBody: "Dodaj koncerty przyciskiem obok nazwy. Gdy coś będzie w planie, powiemy Ci, kiedy wyjść spod innej sceny.",
+      noPlanBody:
+        "Dodaj koncerty przyciskiem obok nazwy. Gdy coś będzie w planie, powiemy Ci, kiedy wyjść spod innej sceny.",
       showAll: (n: number) => `Pokaż wszystkie koncerty · ${n}`,
       noLineupEyebrow: "Brak danych",
       noLineupTitle: "Brak line-upu w telefonie",
@@ -258,7 +275,12 @@ export const strings = {
     },
     note: {
       /** TalkBack for the short card line „Kolizja · S2 od 02:00”. */
-      conflictA11y: (artist: string, stageNumber: number, stageName: string, time: string) =>
+      conflictA11y: (
+        artist: string,
+        stageNumber: number,
+        stageName: string,
+        time: string,
+      ) =>
         `Kolizja z ${artist}, scena ${stageNumber}${stageName ? ` ${stageName}` : ""}, od ${time}`,
       addAnyway: "Dodaj mimo to",
       /** Short tag texts – one line at 100 % even on a 320 dp screen. */
@@ -273,7 +295,8 @@ export const strings = {
       dismiss: "Zamknij komunikat",
     },
     a11y: {
-      stage: (stageNumber: number, stageName: string) => `Scena ${stageNumber}, ${stageName}`,
+      stage: (stageNumber: number, stageName: string) =>
+        `Scena ${stageNumber}, ${stageName}`,
       playedHint: "Pokazuje zagrane koncerty",
       playedHideHint: "Chowa zagrane koncerty",
       addAnywayHint: "Dodaje koncert mimo kolizji z innym z planu",
@@ -282,11 +305,17 @@ export const strings = {
 
   /** C02 · LeaveNowAlert */
   leaveNow: {
-    /** „Za 12 min · Scena Główna” */
-    eyebrow: (minutes: number, stageName: string) => `Za ${minutes} min · Scena ${stageName}`,
+    /** Minutes until leaving: „Za 12 min · Scena Główna”, „Teraz · Scena Główna” when it is time. */
+    eyebrow: (minutes: number, stageName: string) =>
+      minutes <= 0
+        ? `Teraz · Scena ${stageName}`
+        : `Za ${minutes} min · Scena ${stageName}`,
     title: "Wyjdź teraz",
-    /** „Wilga i Fale · 20:15 · 450 m” */
-    meta: (artist: string, time: string, distanceM: number) => `${artist} · ${time} · ${distanceM} m`,
+    /** „Wilga i Fale · 20:15 · 450 m”; without GPS „Wilga i Fale · 20:15”. */
+    meta: (artist: string, time: string, distanceM: number | null) =>
+      distanceM === null
+        ? `${artist} · ${time}`
+        : `${artist} · ${time} · ${distanceM} m`,
     guide: "Prowadź",
     snooze: (minutes: number) => `Za ${minutes} min`,
     snoozeLong: (minutes: number) => `Przypomnij za ${minutes} min`,
@@ -294,12 +323,23 @@ export const strings = {
     vibrationOnly: "Tylko wibracja",
     muted: "Alerty wyciszone · widać je w planie",
     a11y: {
-      /** „Wyjdź teraz. Wilga i Fale na scenie Główna za 12 minut. 450 metrów stąd.” */
-      announce: (artist: string, stageName: string, minutes: number, distanceM: number) =>
-        `Wyjdź teraz. ${artist} na scenie ${stageName} za ${minutes} ${minutesWord(minutes)}. ` +
-        `${distanceM} ${plural(distanceM, "metr", "metry", "metrów")} stąd.`,
+      /** „Wyjdź za 12 minut. Wilga i Fale na scenie Główna. 450 metrów stąd.” */
+      announce: (
+        artist: string,
+        stageName: string,
+        minutes: number,
+        distanceM: number | null,
+      ) =>
+        (minutes <= 0
+          ? "Wyjdź teraz."
+          : `Wyjdź za ${minutes} ${minutesWord(minutes)}.`) +
+        ` ${artist} na scenie ${stageName}.` +
+        (distanceM === null
+          ? ""
+          : ` ${distanceM} ${plural(distanceM, "metr", "metry", "metrów")} stąd.`),
       guideHint: "Otwiera prowadzenie do sceny",
-      snooze: (minutes: number) => `Przypomnij za ${minutes} ${minutesWord(minutes)}`,
+      snooze: (minutes: number) =>
+        `Przypomnij za ${minutes} ${minutesWord(minutes)}`,
       snoozeHint: "Alert wróci później, jeśli zdążysz",
       snoozeDisabled: "Za mało czasu, żeby odłożyć alert",
       mute: "Wycisz alerty wyjścia",
@@ -311,9 +351,11 @@ export const strings = {
           `Za ${minutes} ${plural(minutes, "minutę", "minuty", "minut")}, scena ${stageName}.`,
         vibrationOnly: "Tylko wibracja.",
         title: "Wyjdź teraz.",
-        /** „Wilga i Fale, początek o 20:15, 450 metrów stąd.” */
-        meta: (artist: string, time: string, distanceM: number) =>
-          `${artist}, początek o ${time}, ${distanceM} ${plural(distanceM, "metr", "metry", "metrów")} stąd.`,
+        /** „Wilga i Fale, początek o 20:15, 450 metrów stąd.”; without GPS „Wilga i Fale, początek o 20:15.” */
+        meta: (artist: string, time: string, distanceM: number | null) =>
+          distanceM === null
+            ? `${artist}, początek o ${time}.`
+            : `${artist}, początek o ${time}, ${distanceM} ${plural(distanceM, "metr", "metry", "metrów")} stąd.`,
       },
     },
   },
@@ -328,8 +370,10 @@ export const strings = {
     onlyYou: "Na razie tylko Ty",
     /** TEMP: no display name yet (#71 Q10) */
     fallbackName: "Ekipa",
-    queueTitle: (n: number) => `${n} ${plural(n, "czeka", "czekają", "czeka")} na wysyłkę`,
-    queueBody: (n: number) => (n === 1 ? "Wyśle się sama przy zasięgu" : "Wyślą się same przy zasięgu"),
+    queueTitle: (n: number) =>
+      `${n} ${plural(n, "czeka", "czekają", "czeka")} na wysyłkę`,
+    queueBody: (n: number) =>
+      n === 1 ? "Wyśle się sama przy zasięgu" : "Wyślą się same przy zasięgu",
     placeholder: "Napisz do ekipy…",
     empty: {
       title: "Brak wiadomości",
@@ -338,7 +382,8 @@ export const strings = {
       share: "Udostępnij kod",
       errorEyebrow: "Nie wczytano wiadomości",
       errorTitle: "Nie udało się otworzyć czatu",
-      errorBody: "Wiadomości nie zostały wczytane z telefonu. Spróbuj jeszcze raz.",
+      errorBody:
+        "Wiadomości nie zostały wczytane z telefonu. Spróbuj jeszcze raz.",
       retry: "Spróbuj ponownie",
     },
     a11y: {
@@ -361,23 +406,29 @@ export const strings = {
     dataStale: "Dane nieaktualne",
     alertTitle: (title: string) => `Utrudnienia · ${title}`,
     /** „Ostatnie dane z 21:40 · 2 h 10 min temu” */
-    staleTitle: (time: string, age: string) => `Ostatnie dane z ${time} · ${age} temu`,
-    staleBody: (time: string) => `Pokazujemy rozkład, nie odjazdy na żywo. Opóźnień i zmian po ${time} nie widać.`,
-    age: (hours: number, minutes: number) => (hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`),
+    staleTitle: (time: string, age: string) =>
+      `Ostatnie dane z ${time} · ${age} temu`,
+    staleBody: (time: string) =>
+      `Pokazujemy rozkład, nie odjazdy na żywo. Opóźnień i zmian po ${time} nie widać.`,
+    age: (hours: number, minutes: number) =>
+      hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`,
     empty: {
       noDataEyebrow: "Odjazdy",
       noDataTitle: "Brak rozkładu w telefonie",
-      noDataBody: "Odjazdy nie zostały pobrane. Pobierz je w „Przygotuj się”, póki masz zasięg.",
+      noDataBody:
+        "Odjazdy nie zostały pobrane. Pobierz je w „Przygotuj się”, póki masz zasięg.",
       prepare: "Przygotuj się",
       nothingTitle: "Dziś już nic nie odjeżdża",
-      nothingBody: "Pierwsze odjazdy rano. Najbliższy postój taksówek: Brama 1.",
+      nothingBody:
+        "Pierwsze odjazdy rano. Najbliższy postój taksówek: Brama 1.",
       showGate: "Pokaż bramę 1",
       locationEyebrow: "Brak lokalizacji",
       locationTitle: "Nie wiem, gdzie jesteś",
       locationBody: "Włącz lokalizację, żeby znaleźć najbliższe przystanki.",
       errorEyebrow: "Nie wczytano odjazdów",
       errorTitle: "Nie udało się wczytać odjazdów",
-      errorBody: "Spróbuj jeszcze raz. Rozkład pobierzesz też w „Przygotuj się”.",
+      errorBody:
+        "Spróbuj jeszcze raz. Rozkład pobierzesz też w „Przygotuj się”.",
       retry: "Spróbuj ponownie",
     },
   },
@@ -395,7 +446,8 @@ export const strings = {
     colors: {
       section: "Kolory",
       title: "Wzory zamiast koloru",
-      description: "Statusy dostają wzór, ramkę i dłuższy opis. Pomaga przy zaburzeniach widzenia barw.",
+      description:
+        "Statusy dostają wzór, ramkę i dłuższy opis. Pomaga przy zaburzeniach widzenia barw.",
     },
     textSize: {
       section: "Rozmiar tekstu",
@@ -410,12 +462,14 @@ export const strings = {
         large: "150 procent",
         xlarge: "200 procent",
       },
-      description: "Działa razem z rozmiarem czcionki w systemie. Układ przechodzi w jedną kolumnę, nic nie przewija się w bok.",
+      description:
+        "Działa razem z rozmiarem czcionki w systemie. Układ przechodzi w jedną kolumnę, nic nie przewija się w bok.",
     },
     motion: {
       section: "Ruch",
       title: "Ogranicz animacje",
-      description: "Alert nie pulsuje, tylko ma podwójną ramkę. Ekrany zmieniają się bez przejść. Na start tak jak w systemie.",
+      description:
+        "Alert nie pulsuje, tylko ma podwójną ramkę. Ekrany zmieniają się bez przejść. Na start tak jak w systemie.",
     },
     alerts: {
       section: "Alerty „Wyjdź teraz”",
@@ -431,7 +485,8 @@ export const strings = {
       a11y: (minutes: number) => `${minutes} ${minutesWord(minutes)}`,
     },
     saveFailed: "Nie zapisano zmiany",
-    saveFailedA11y: "Nie zapisano zmiany ustawienia. Przywrócono poprzednią wartość.",
+    saveFailedA11y:
+      "Nie zapisano zmiany ustawienia. Przywrócono poprzednią wartość.",
     loadFailed: "Nie wczytano ustawień",
     loadFailedA11y: "Nie wczytano Twoich ustawień. Działają domyślne.",
     a11y: {
@@ -497,7 +552,8 @@ export const strings = {
       eyebrow: "Brak sygnału GPS",
       title: "Nie widzę twojej pozycji",
       body: "Wyjdź spod dachu i spróbuj ponownie. Zapisane miejsca zostają.",
-      bodyPermission: "Aplikacja nie ma dostępu do lokalizacji. Włącz go w ustawieniach telefonu.",
+      bodyPermission:
+        "Aplikacja nie ma dostępu do lokalizacji. Włącz go w ustawieniach telefonu.",
       retry: "Spróbuj ponownie",
       openSettings: "Otwórz ustawienia",
     },
@@ -546,18 +602,25 @@ export const strings = {
       meta: (description: string, accuracy: string) => `${description} · ${accuracy}`,
     },
     a11y: {
-      metersSpoken: (m: number) => `${m} ${plural(m, "metr", "metry", "metrów")}`,
+      metersSpoken: (m: number) =>
+        `${m} ${plural(m, "metr", "metry", "metrów")}`,
       kilometersSpoken: (km: string) => `${km} kilometra`,
       minutesSpoken: (minutes: number) => `${minutes} ${minutesWord(minutes)}`,
-      walkSpoken: (minutes: number) => `około ${minutes} ${minutesWord(minutes)} pieszo`,
+      walkSpoken: (minutes: number) =>
+        `około ${minutes} ${minutesWord(minutes)} pieszo`,
       /** „Namiot, Punkt zbiórki, 240 metrów, około 3 minuty pieszo” */
       row: (label: string, type: string, distance: string | null) =>
-        label + (type ? `, ${type}` : "") + (distance === null ? "" : `, ${distance}`),
+        label +
+        (type ? `, ${type}` : "") +
+        (distance === null ? "" : `, ${distance}`),
       /** C08: „Twój namiot, Pole C, rząd 4. Zielony namiot… 240 metrów, 3 minuty.” (no description yet) */
       pass: (label: string, description: string, distance: string | null) =>
-        `Twój namiot, ${label}.` + (description ? ` ${description}.` : "") + (distance === null ? "" : ` ${distance}.`),
+        `Twój namiot, ${label}.` +
+        (description ? ` ${description}.` : "") +
+        (distance === null ? "" : ` ${distance}.`),
       /** Row: „…, zapisuję”; pass (ends with a sentence): „… Zapisuję.” */
-      withSaving: (label: string, sentence: boolean) => (sentence ? `${label} Zapisuję.` : `${label}, zapisuję`),
+      withSaving: (label: string, sentence: boolean) =>
+        sentence ? `${label} Zapisuję.` : `${label}, zapisuję`,
       rowHint: "Otwiera prowadzenie kompasem",
       more: (label: string) => `Więcej: ${label}`,
       moreHint: "Zmiana nazwy albo usunięcie",
@@ -571,15 +634,19 @@ export const strings = {
       straight: "prosto",
       turn: (side: "right" | "left", degrees: number) =>
         `skręć w ${side === "right" ? "prawo" : "lewo"} o ${degrees} ${plural(degrees, "stopień", "stopnie", "stopni")}`,
-      compassGuiding: (label: string, distance: string, direction: string) => `${label}: ${distance}, ${direction}`,
-      compassNear: (distance: string) => `Jesteś blisko, ${distance}. Rozglądaj się.`,
+      compassGuiding: (label: string, distance: string, direction: string) =>
+        `${label}: ${distance}, ${direction}`,
+      compassNear: (distance: string) =>
+        `Jesteś blisko, ${distance}. Rozglądaj się.`,
       compassCalibrating: "Kalibracja kompasu. Zakreśl telefonem ósemkę.",
       compassLocating: "Szukam pozycji GPS. Na otwartej przestrzeni pójdzie szybciej.",
       compassNoFix: "Brak sygnału GPS. Nie widzę twojej pozycji. Wyjdź spod dachu i spróbuj ponownie.",
       retryPositionHint: "Jeszcze raz szuka pozycji GPS",
       compassNoHeading: (target: string | null) =>
-        "Brak kompasu. Kierunek pokażemy na mapie." + (target === null ? "" : ` ${target}.`),
-      compassTarget: (label: string, distance: string) => `${label}: ${distance}`,
+        "Brak kompasu. Kierunek pokażemy na mapie." +
+        (target === null ? "" : ` ${target}.`),
+      compassTarget: (label: string, distance: string) =>
+        `${label}: ${distance}`,
       back: "Wróć do listy miejsc",
       mapHint: "Otwiera mapę festiwalu",
     },
@@ -589,16 +656,19 @@ export const strings = {
   concert: {
     close: "Zamknij",
     /** Pass band: „S1 · Scena Główna · teraz” / „… · za 2 h 12 min” / „… · zagrane”. */
-    band: (stageNumber: number, stageName: string, when: string) => `S${stageNumber} · Scena ${stageName} · ${when}`,
+    band: (stageNumber: number, stageName: string, when: string) =>
+      `S${stageNumber} · Scena ${stageName} · ${when}`,
     now: "teraz",
     played: "zagrane",
-    startsIn: (hours: number, minutes: number) => (hours > 0 ? `za ${hours} h ${minutes} min` : `za ${minutes} min`),
+    startsIn: (hours: number, minutes: number) =>
+      hours > 0 ? `za ${hours} h ${minutes} min` : `za ${minutes} min`,
     /** „Pt 2.07 · 20:15–21:30” */
     when: (day: string, range: string) => `${day} · ${range}`,
     /** Length before the concert: „90 min”. */
     duration: (minutes: number) => `${minutes} min`,
     /** „Kolizja · Hanna Sieradz, S2 do 22:30” */
-    conflict: (artist: string, stageNumber: number, end: string) => `Kolizja · ${artist}, S${stageNumber} do ${end}`,
+    conflict: (artist: string, stageNumber: number, end: string) =>
+      `Kolizja · ${artist}, S${stageNumber} do ${end}`,
     inRange: "W zasięgu check-inu",
     walk: (minutes: number) => `${minutes} min pieszo`,
     guide: "Prowadź",
@@ -616,7 +686,8 @@ export const strings = {
     rangeYou: (distance: string) => `Ty · ${distance}`,
     reason: {
       noLocation: "Check-in potrzebuje Twojej pozycji GPS.",
-      notYet: (minutes: number) => `Check-in otworzy się ${minutes} min przed koncertem.`,
+      notYet: (minutes: number) =>
+        `Check-in otworzy się ${minutes} min przed koncertem.`,
       ended: "Koncert się skończył – check-in jest zamknięty.",
     },
     /** Rollback of a check-in (StatusTag error, short – one line at 100 %). */
@@ -627,8 +698,10 @@ export const strings = {
       saveFailed: "Nie zapisano check-inu",
     },
     explainLead: "Check-in",
-    explainFull: " to potwierdzenie, że jesteś pod sceną. Działa do 50 m od niej, zapisuje się bez sieci i liczy się do odznak.",
-    explainShort: " to potwierdzenie, że jesteś pod sceną. Liczy się do odznak.",
+    explainFull:
+      " to potwierdzenie, że jesteś pod sceną. Działa do 50 m od niej, zapisuje się bez sieci i liczy się do odznak.",
+    explainShort:
+      " to potwierdzenie, że jesteś pod sceną. Liczy się do odznak.",
     notFound: {
       title: "Koncert",
       eyebrow: "Nie znaleziono",
@@ -644,7 +717,14 @@ export const strings = {
     },
     a11y: {
       /** „Wilga i Fale. Scena 1 Główna, teraz, 20:15 do 21:30, zostało 68 minut.” */
-      passNow: (artist: string, stageNumber: number, stageName: string, start: string, end: string, minutes: number) =>
+      passNow: (
+        artist: string,
+        stageNumber: number,
+        stageName: string,
+        start: string,
+        end: string,
+        minutes: number,
+      ) =>
         `${artist}. Scena ${stageNumber} ${stageName}, teraz, ${start} do ${end}, zostało ${minutes} ${minutesWord(minutes)}.`,
       /** „Northern Atlas. Scena 1 Główna, za 2 godziny 12 minut, 22:15 do 23:45, 90 minut.” */
       passUpcoming: (
@@ -658,19 +738,33 @@ export const strings = {
         length: number,
       ) =>
         `${artist}. Scena ${stageNumber} ${stageName}, za ` +
-        (hours > 0 ? `${hours} ${plural(hours, "godzinę", "godziny", "godzin")} ` : "") +
+        (hours > 0
+          ? `${hours} ${plural(hours, "godzinę", "godziny", "godzin")} `
+          : "") +
         `${minutes} ${minutesWord(minutes)}, ${start} do ${end}, ${length} ${minutesWord(length)}.`,
-      passPlayed: (artist: string, stageNumber: number, stageName: string, start: string, end: string) =>
+      passPlayed: (
+        artist: string,
+        stageNumber: number,
+        stageName: string,
+        start: string,
+        end: string,
+      ) =>
         `${artist}. Scena ${stageNumber} ${stageName}, zagrane, ${start} do ${end}.`,
-      conflict: (artist: string, stageNumber: number, stageName: string, end: string) =>
-        `Kolizja z ${artist}, scena ${stageNumber} ${stageName}, do ${end}.`,
+      conflict: (
+        artist: string,
+        stageNumber: number,
+        stageName: string,
+        end: string,
+      ) => `Kolizja z ${artist}, scena ${stageNumber} ${stageName}, do ${end}.`,
       /** „Odległość od sceny: 30 metrów. W zasięgu check-inu.” */
-      gaugeInRange: (distance: string) => `Odległość od sceny: ${distance}. W zasięgu check-inu.`,
+      gaugeInRange: (distance: string) =>
+        `Odległość od sceny: ${distance}. W zasięgu check-inu.`,
       /** „Odległość od sceny: 450 metrów. Podejdź bliżej, check-in od 50 metrów.” */
       gaugeTooFar: (distance: string, radius: number) =>
         `Odległość od sceny: ${distance}. Podejdź bliżej, check-in od ${radius} metrów.`,
       gaugeLocating: "Odległość od sceny: szukam pozycji.",
-      gaugeNoPermission: "Odległość od sceny nieznana. Aplikacja nie ma dostępu do lokalizacji.",
+      gaugeNoPermission:
+        "Odległość od sceny nieznana. Aplikacja nie ma dostępu do lokalizacji.",
       guideHint: "Otwiera mapę festiwalu",
       retryHint: "Szuka Twojej pozycji jeszcze raz",
       settingsHint: "Otwiera ustawienia telefonu",
@@ -679,7 +773,8 @@ export const strings = {
       tooFarHint: (distance: string, radius: number) =>
         `Podejdź bliżej, check-in od ${radius} metrów. Jesteś ${distance} od sceny.`,
       checkedIn: "Zameldowano pod sceną.",
-      tooFarError: (distance: string) => `Check-in nie zapisany: jesteś za daleko od sceny, ${distance}.`,
+      tooFarError: (distance: string) =>
+        `Check-in nie zapisany: jesteś za daleko od sceny, ${distance}.`,
       closedError: "Check-in nie zapisany: okno check-inu jest zamknięte.",
       locationError: "Check-in nie zapisany: brak pozycji GPS.",
       saveFailedError: "Nie zapisano check-inu. Spróbuj jeszcze raz.",
@@ -713,13 +808,16 @@ export const strings = {
     submitRegister: "Załóż konto",
     submitting: "Sprawdzam dane…",
     forgotPassword: "Nie pamiętasz hasła?",
-    hintLogin: "Logowanie wymaga zasięgu. Potem plan, mapa i odjazdy działają bez sieci.",
-    hintRegister: "Po założeniu konta pobierzesz dane wydarzenia, póki masz zasięg.",
+    hintLogin:
+      "Logowanie wymaga zasięgu. Potem plan, mapa i odjazdy działają bez sieci.",
+    hintRegister:
+      "Po założeniu konta pobierzesz dane wydarzenia, póki masz zasięg.",
     error: {
       loginEmpty: "Wpisz login.",
       passwordEmpty: "Wpisz hasło.",
       passwordsDiffer: "Hasła się różnią",
-      invalidCredentials: "Login albo hasło się nie zgadzają. Sprawdź oba pola i spróbuj ponownie.",
+      invalidCredentials:
+        "Login albo hasło się nie zgadzają. Sprawdź oba pola i spróbuj ponownie.",
       loginTaken: "Ten login jest zajęty. Wybierz inny.",
       unknown: "Nie udało się. Spróbuj ponownie.",
     },
@@ -729,7 +827,8 @@ export const strings = {
       /** „Hasło, hasło ukryte” – TalkBack adds „pole edycji” itself. */
       passwordHidden: (label: string) => `${label}, hasło ukryte`,
       withError: (label: string, error: string) => `${label}. Błąd: ${error}`,
-      check: (label: string, met: boolean) => `${label}: ${met ? "spełnione" : "niespełnione"}`,
+      check: (label: string, met: boolean) =>
+        `${label}: ${met ? "spełnione" : "niespełnione"}`,
       /** Password field after a failed register attempt: „Brakuje: min. 8 znaków, cyfra”. */
       missing: (labels: readonly string[]) => `Brakuje: ${labels.join(", ")}`,
       forgotHint: "Otwiera stronę resetu hasła",
@@ -755,7 +854,8 @@ export const strings = {
       night_owl: "Check-in po 1:00",
     },
     /** „2/3 sceny”, „1/3 dni” – the unit agrees with the goal. */
-    progress: (done: number, goal: number, unit: string) => `${done}/${goal} ${unit}`,
+    progress: (done: number, goal: number, unit: string) =>
+      `${done}/${goal} ${unit}`,
     stagesUnit: (goal: number) => plural(goal, "scena", "sceny", "scen"),
     daysUnit: (goal: number) => plural(goal, "dzień", "dni", "dni"),
     /** „Pt 19:58” */
@@ -765,10 +865,19 @@ export const strings = {
     counter: (earned: number, total: number) => `${earned} z ${total}`,
     checkInsHeader: (n: number) => `Koncerty z check-inem · ${n}`,
     /** S09 meta: „S1 Główna · Pt 20:22” */
-    stageMeta: (stageCode: string, stageName: string, when: string) => `${stageCode} ${stageName} · ${when}`,
+    stageMeta: (stageCode: string, stageName: string, when: string) =>
+      `${stageCode} ${stageName} · ${when}`,
     a11y: {
       /** Full names, index = Date.getUTCDay(). */
-      weekdays: ["niedziela", "poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota"],
+      weekdays: [
+        "niedziela",
+        "poniedziałek",
+        "wtorek",
+        "środa",
+        "czwartek",
+        "piątek",
+        "sobota",
+      ],
       /** Genitive month names, index = month − 1. */
       months: [
         "stycznia",
@@ -787,25 +896,38 @@ export const strings = {
       /** „piątek 19:58” */
       dayTime: (weekday: string, time: string) => `${weekday} ${time}`,
       /** „czwartek 1 lipca” */
-      date: (weekday: string, day: number, month: string) => `${weekday} ${day} ${month}`,
+      date: (weekday: string, day: number, month: string) =>
+        `${weekday} ${day} ${month}`,
       /** „Pierwszy check-in, zdobyta, piątek 19:58”; no date → „…, zdobyta”. */
-      earned: (name: string, when: string | null) => (when === null ? `${name}, zdobyta` : `${name}, zdobyta, ${when}`),
+      earned: (name: string, when: string | null) =>
+        when === null ? `${name}, zdobyta` : `${name}, zdobyta, ${when}`,
       /**
        * „Nocny marek, niezdobyta. Check-in po 1:00. Postęp: 0 z 1”
        * „Trzy sceny, niezdobyta. Postęp: 2 z 3 sceny”
        */
-      notEarned: (name: string, condition: string | null, done: number, goal: number, unit: string | null) =>
+      notEarned: (
+        name: string,
+        condition: string | null,
+        done: number,
+        goal: number,
+        unit: string | null,
+      ) =>
         `${name}, niezdobyta.${condition === null ? "" : ` ${condition}.`} Postęp: ${done} z ${goal}${unit === null ? "" : ` ${unit}`}`,
       newBadge: (name: string) => `Nowa odznaka: ${name}`,
       /** The „NOWE” tag is part of the tile label (StatusTag is never read on its own). */
       withNew: (label: string) => `${label}, nowa`,
       /** „Odznaki. 3 z 6, Stocznia Sound” – the screen header has accessibilityRole="header", TalkBack adds „nagłówek”. */
       header: (counter: string, eventName: string | null) =>
-        eventName === null || eventName === "" ? `Odznaki. ${counter}` : `Odznaki. ${counter}, ${eventName}`,
+        eventName === null || eventName === ""
+          ? `Odznaki. ${counter}`
+          : `Odznaki. ${counter}, ${eventName}`,
       /** „Wilga i Fale, Scena 1 Główna, piątek 20:22” */
       checkIn: (artist: string, stage: string | null, when: string | null) =>
-        [artist, stage, when].filter((part): part is string => part !== null).join(", "),
-      stage: (stageNumber: number, stageName: string) => `Scena ${stageNumber} ${stageName}`,
+        [artist, stage, when]
+          .filter((part): part is string => part !== null)
+          .join(", "),
+      stage: (stageNumber: number, stageName: string) =>
+        `Scena ${stageNumber} ${stageName}`,
     },
     /** S09 screen */
     title: "Odznaki",
@@ -829,7 +951,8 @@ export const strings = {
     screenA11y: {
       back: "Wraca do planu",
       /** Several badges at once: one announcement, so TalkBack does not cut the earlier ones off. */
-      newBadges: (names: readonly string[]) => `Nowe odznaki: ${names.join(", ")}`,
+      newBadges: (names: readonly string[]) =>
+        `Nowe odznaki: ${names.join(", ")}`,
     },
   },
 
@@ -840,7 +963,8 @@ export const strings = {
       // No „mapę terenu”: the map and the site plan ship in the app (PR #45 review).
       start:
         "Pobierz dane, póki masz sieć: line-up (listę koncertów), przystanki, odjazdy i pogodę. Na terenie stoczni zasięg potrafi zniknąć na długo.",
-      downloading: "Pobieranie trwa też po zamknięciu okna. Nie wyłączaj Wi-Fi.",
+      downloading:
+        "Pobieranie trwa też po zamknięciu okna. Nie wyłączaj Wi-Fi.",
     },
     close: "Zamknij",
     closeWhileDownloading: "Zamknij, pobieranie trwa dalej",
@@ -887,19 +1011,23 @@ export const strings = {
       missing: "–",
     },
     a11y: {
-      row: (name: string, parts: readonly string[]) => [name, ...parts].join(", "),
+      row: (name: string, parts: readonly string[]) =>
+        [name, ...parts].join(", "),
       waiting: "czeka",
       downloading: "pobieranie",
       stale: "stare dane",
       failed: "błąd",
       count: (n: number) => `${n} ${plural(n, "zbiór", "zbiory", "zbiorów")}`,
-      ready: (band: string, title: string, meta: string) => (meta === "" ? `${title}. ${band}.` : `${title}. ${band}. ${meta}.`),
+      ready: (band: string, title: string, meta: string) =>
+        meta === "" ? `${title}. ${band}.` : `${title}. ${band}. ${meta}.`,
       banner: (title: string, body: string) => `${title}. ${body}`,
       /** ProgressSummary, one TalkBack stop. */
       summaryDownloading: (done: number, total: number, percent: number) =>
         `Pobrano ${done} z ${total} zbiorów, ${percent} procent`,
-      summarySaving: (percent: number) => `Zapisywanie danych, ${percent} procent`,
-      summaryStoppedAt: (percent: number) => `Przerwano przy ${percent} procent`,
+      summarySaving: (percent: number) =>
+        `Zapisywanie danych, ${percent} procent`,
+      summaryStoppedAt: (percent: number) =>
+        `Przerwano przy ${percent} procent`,
     },
     /** Line over the list; the percent = steps done / all steps of the package download. */
     summary: {
@@ -921,7 +1049,9 @@ export const strings = {
       restartCaption: "Zacznie od początku · najlepiej przez Wi-Fi",
       retry: "Ponów",
       retryCaption: (hasPrevious: boolean) =>
-        hasPrevious ? "Zacznie od początku · działają dane z poprzedniego pobrania" : "Zacznie od początku",
+        hasPrevious
+          ? "Zacznie od początku · działają dane z poprzedniego pobrania"
+          : "Zacznie od początku",
       toPlan: "Do planu",
       toPlanCaption: "Odśwież rano, jeśli line-up się zmieni",
     },
@@ -971,7 +1101,8 @@ export const strings = {
     bar: {
       /** E02b: „Pobieranie danych 2/4”. */
       downloading: "Pobieranie danych",
-      a11y: (done: number, total: number) => `Pobieranie danych: ${done} z ${total}.`,
+      a11y: (done: number, total: number) =>
+        `Pobieranie danych: ${done} z ${total}.`,
     },
     /** Offline variant, armed – not on the boards. */
     autoStart: {
@@ -987,7 +1118,12 @@ export const strings = {
     },
     announce: {
       started: "Pobieranie rozpoczęte.",
-      datasetDone: (name: string, gender: "m" | "f" | "pl", done: number, total: number) =>
+      datasetDone: (
+        name: string,
+        gender: "m" | "f" | "pl",
+        done: number,
+        total: number,
+      ) =>
         `${name} ${gender === "m" ? "pobrany" : gender === "f" ? "pobrana" : "pobrane"}. ${done} z ${total} gotowe.`,
       saving: "Zapisywanie danych.",
       stopped: "Pobieranie przerwane. Nic nie zostało zapisane.",
@@ -1007,9 +1143,14 @@ export const strings = {
     saveDespiteAbort: "Zapisz mimo przerwania",
     a11y: {
       failAtDepartures: "Dev: zerwij połączenie przy pobieraniu odjazdów",
-      saveDespiteAbort: "Dev: następne pobieranie zapisze paczkę mimo przerwania",
-      speed: (fast: boolean) => (fast ? "Dev: szybkie pobieranie, krok co 0,2 sekundy" : "Dev: wolne pobieranie, krok co 2 sekundy"),
-      network: (online: boolean) => (online ? "Dev: przełącz na offline" : "Dev: przełącz na online"),
+      saveDespiteAbort:
+        "Dev: następne pobieranie zapisze paczkę mimo przerwania",
+      speed: (fast: boolean) =>
+        fast
+          ? "Dev: szybkie pobieranie, krok co 0,2 sekundy"
+          : "Dev: wolne pobieranie, krok co 2 sekundy",
+      network: (online: boolean) =>
+        online ? "Dev: przełącz na offline" : "Dev: przełącz na online",
       resetMock: "Dev: przywróć mock do stanu startowego",
     },
   },

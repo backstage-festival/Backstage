@@ -12,7 +12,8 @@ export interface LeaveNowTextInput {
   readonly artist: string;
   /** „20:15”. */
   readonly time: string;
-  readonly distanceM: number;
+  /** null: no GPS fix – the alert is shown without a distance (#85). */
+  readonly distanceM: number | null;
   readonly mode: LeaveNowAlertMode;
 }
 

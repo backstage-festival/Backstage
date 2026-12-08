@@ -137,12 +137,31 @@ describe("CalculateLeaveTimeUseCase", () => {
     expect(gps.getCurrentPosition).not.toHaveBeenCalled();
   });
 
-  it("throws LOCATION_UNAVAILABLE when there is no GPS position", async () => {
+  it("without GPS returns the alert without a distance, counting the buffer only", async () => {
     gps.getCurrentPosition.mockResolvedValue(null);
 
-    await expect(useCase.execute(input)).rejects.toMatchObject({
-      code: "LOCATION_UNAVAILABLE",
+    await expect(useCase.execute(input)).resolves.toMatchObject({
+      concert: next,
+      distanceMeters: null,
+      walkSeconds: 0,
+      leaveAt: "2027-07-02T20:25:00.000Z",
     });
+  });
+
+  it("does not ask for GPS while the next concert is more than 90 minutes away", async () => {
+    jest.setSystemTime(new Date("2027-07-02T17:29:59Z"));
+
+    await expect(useCase.execute(input)).resolves.toBeNull();
+    expect(gps.getCurrentPosition).not.toHaveBeenCalled();
+  });
+
+  it("asks for GPS from exactly 90 minutes before the start", async () => {
+    jest.setSystemTime(new Date("2027-07-02T17:30:00Z"));
+
+    await expect(useCase.execute(input)).resolves.toMatchObject({
+      concert: earlier,
+    });
+    expect(gps.getCurrentPosition).toHaveBeenCalledTimes(1);
   });
 
   it("throws STAGE_NOT_FOUND when the concert's stage is missing", async () => {

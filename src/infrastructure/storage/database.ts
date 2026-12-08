@@ -1,5 +1,5 @@
 import { openDatabaseAsync, type SQLiteDatabase } from "expo-sqlite";
-import { SCHEMA_V1, SCHEMA_VERSION } from "./schema";
+import { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_VERSION } from "./schema";
 
 const DATABASE_NAME = "backstage.db";
 
@@ -33,6 +33,12 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
   await db.withExclusiveTransactionAsync(async (txn) => {
     if (currentVersion < 1) {
       await txn.execAsync(SCHEMA_V1);
+    }
+    if (currentVersion < 2) {
+      await txn.execAsync(SCHEMA_V2);
+    }
+    if (currentVersion < 3) {
+      await txn.execAsync(SCHEMA_V3);
     }
     await txn.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   });

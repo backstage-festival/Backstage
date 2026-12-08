@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { container } from "@/di/container";
 import type { Coordinates, Unsubscribe } from "@/domain/entities/common";
 import type { ILocationService } from "@/domain/repositories/ILocationService";
-import { mockLocationService } from "@/mocks/mockStoreDeps";
 
 import { createHeadingFeed } from "./headingFeed";
 
-// TEMP: mock service until #32 (DI) – screens never touch src/infrastructure.
-const locationService: ILocationService = mockLocationService;
+// From the DI container (#32) – screens never touch src/infrastructure.
+const locationService: ILocationService = container.services.location;
 
-/** TEMP: ILocationService returns no GPS accuracy (GpsFix.accuracyMeters is not exposed) – TODO(#32). */
+/** Known gap: ILocationService returns no GPS accuracy (GpsFix.accuracyMeters is not exposed), so the UI shows a fixed value. */
 export const MOCK_GPS_ACCURACY_M = 8;
 
 /** C06: no heading within this time → the phone has no compass („Brak kompasu”). */
@@ -21,7 +21,10 @@ export type LocationPermission = "unknown" | "granted" | "denied";
  * Subscribes to a watcher that resolves asynchronously. If the screen unmounts
  * before the subscription resolves, it is cancelled as soon as it arrives.
  */
-function subscribe(start: () => Promise<Unsubscribe>, isActive: () => boolean): { stop: () => void } {
+function subscribe(
+  start: () => Promise<Unsubscribe>,
+  isActive: () => boolean,
+): { stop: () => void } {
   let unsubscribe: Unsubscribe | null = null;
   start()
     .then((stop) => {
@@ -69,9 +72,10 @@ export function usePosition(): PositionWatch {
         // The wait counts from here: time spent in the permission dialog is not GPS time.
         setWaitingSinceMs(Date.now());
         watch = subscribe(
-          () => locationService.watchPosition((next) => {
-            if (active) setPosition(next);
-          }),
+          () =>
+            locationService.watchPosition((next) => {
+              if (active) setPosition(next);
+            }),
           () => active,
         );
       });

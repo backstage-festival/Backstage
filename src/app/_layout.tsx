@@ -8,7 +8,7 @@ import { useSystemReduceMotion } from "@/components/motion";
 import { screenAnimation } from "@/components/motionRules";
 import { useConnectionMonitor } from "@/hooks/useConnectionBar";
 import { useSettingsLoader } from "@/hooks/useSettingsLoader";
-import { useSettingsStore } from "@/store";
+import { selectIsSignedIn, useAuthStore, useSettingsStore } from "@/store";
 import { fontAssets } from "@/theme/fontAssets";
 import { ThemeProvider } from "@/theme/ThemeProvider";
 
@@ -25,6 +25,8 @@ export default function RootLayout() {
   const colorVisionMode = useSettingsStore((state) => state.colorVisionMode);
   const textSize = useSettingsStore((state) => state.textSize);
   const reduceMotion = useSettingsStore((state) => state.reduceMotion);
+  // Real data needs a real user: every user row in SQLite references users(id).
+  const signedIn = useAuthStore(selectIsSignedIn);
   // This layout renders ThemeProvider, so useReduceMotion() is not available here:
   // same precedence by hand – the app setting (S10) wins, null = system setting.
   const systemReduceMotion = useSystemReduceMotion();
@@ -32,7 +34,10 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (fontError) {
-      console.warn("Nie udało się wczytać fontów, używam systemowego.", fontError);
+      console.warn(
+        "Nie udało się wczytać fontów, używam systemowego.",
+        fontError,
+      );
     }
     if (fontsLoaded || fontError) {
       SplashScreen.hide();
@@ -52,19 +57,36 @@ export default function RootLayout() {
     >
       <StatusBar style="light" />
       {/* H05: every transition is „none” under reduced motion. */}
-      <Stack screenOptions={{ headerShown: false, animation: screenAnimation(reduced, "slide_from_right") }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="(auth)" options={{ animation: screenAnimation(reduced, "fade") }} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: screenAnimation(reduced, "slide_from_right"),
+        }}
+      >
+        {/* Without a user the guarded screens are unavailable and the router shows (auth). */}
+        <Stack.Protected guard={signedIn}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen
+            name="prepare"
+            options={{
+              presentation: "modal",
+              animation: screenAnimation(reduced, "slide_from_bottom"),
+            }}
+          />
+          <Stack.Screen
+            name="performance/[id]"
+            options={{
+              presentation: "modal",
+              animation: screenAnimation(reduced, "slide_from_bottom"),
+            }}
+          />
+          <Stack.Screen name="badges" />
+          <Stack.Screen name="settings/accessibility" />
+        </Stack.Protected>
         <Stack.Screen
-          name="prepare"
-          options={{ presentation: "modal", animation: screenAnimation(reduced, "slide_from_bottom") }}
+          name="(auth)"
+          options={{ animation: screenAnimation(reduced, "fade") }}
         />
-        <Stack.Screen
-          name="performance/[id]"
-          options={{ presentation: "modal", animation: screenAnimation(reduced, "slide_from_bottom") }}
-        />
-        <Stack.Screen name="badges" />
-        <Stack.Screen name="settings/accessibility" />
       </Stack>
     </ThemeProvider>
   );
