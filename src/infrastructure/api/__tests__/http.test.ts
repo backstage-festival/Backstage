@@ -1,3 +1,4 @@
+import { strings } from "../../../strings";
 import { ApiError, fetchJson } from "../http";
 
 const URL = "https://example.test/data";
@@ -75,6 +76,15 @@ describe("fetchJson", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ code: "HTTP" });
     expect((error as ApiError).message).toContain("500");
+    expect((error as ApiError).status).toBe(500);
+  });
+
+  it("bierze tekst błędu ze strings.ts", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Network request failed"));
+
+    await expect(fetchJson(URL)).rejects.toMatchObject({
+      message: strings.apiError.network,
+    });
   });
 
   it("rzuca PARSE, gdy odpowiedź nie jest poprawnym JSON-em", async () => {
@@ -98,5 +108,6 @@ describe("ApiError", () => {
     expect(error.code).toBe("TIMEOUT");
     expect(error.message).toBe("za wolno");
     expect(error.name).toBe("ApiError");
+    expect(error.status).toBeNull();
   });
 });

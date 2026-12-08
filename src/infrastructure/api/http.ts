@@ -1,11 +1,15 @@
+import { strings } from "../../strings";
+
 export type ApiErrorCode = "TIMEOUT" | "HTTP" | "NETWORK" | "PARSE";
 
 export class ApiError extends Error {
   readonly code: ApiErrorCode;
+  readonly status: number | null;
 
-  constructor(etykieta: ApiErrorCode, text: string) {
+  constructor(etykieta: ApiErrorCode, text: string, status: number | null = null) {
     super(text);
     this.code = etykieta;
+    this.status = status;
     this.name = "ApiError";
     Object.setPrototypeOf(this, new.target.prototype);
   }
@@ -26,20 +30,20 @@ export async function fetchJson(
       res = await fetch(url, { signal: controller.signal });
     } catch {
       if (controller.signal.aborted) {
-        throw new ApiError("TIMEOUT", "Minął czas na połączenie");
+        throw new ApiError("TIMEOUT", strings.apiError.timeout);
       }
-      throw new ApiError("NETWORK", "Brak dostępu do internetu");
+      throw new ApiError("NETWORK", strings.apiError.network);
     }
 
     if (!res.ok) {
-      throw new ApiError("HTTP", `Serwer zwrocil blad ${res.status}`);
+      throw new ApiError("HTTP", strings.apiError.http(res.status), res.status);
     }
 
     try {
       const data: unknown = await res.json();
       return data;
     } catch {
-      throw new ApiError("PARSE", "Odpowiedz serwera nie jest poprawnym JSON-em");
+      throw new ApiError("PARSE", strings.apiError.parse);
     }
   } finally {
     clearTimeout(timer);
