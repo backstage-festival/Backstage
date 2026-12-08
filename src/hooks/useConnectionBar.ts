@@ -45,8 +45,6 @@ export function useConnectionBar(): ConnectionBarData {
   const messagesSyncing = useMessageStore((state) => state.syncing);
   // Queued + stale; the count does not depend on the clock, so no `now` tick here.
   const queued = useMessageStore((state) => selectQueuedCount(state));
-  // TODO(#32): hasData / downloadedAt still come from the line-up only – the mock
-  // data pack does not feed lineupStore.
   const hasData = useLineupStore(selectHasLineup);
   const downloadedAt = useLineupStore((state) => state.event?.downloadedAt ?? null);
   // Primitives, not selectSyncProgress (a new object per call would loop in Zustand 5).

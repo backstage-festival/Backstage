@@ -11,9 +11,7 @@ import type { LoadStatus } from "./optimistic";
 
 export interface TransitStoreDeps {
   readonly getNearbyStops: Pick<GetNearbyStopsUseCase, "execute">;
-  // TODO(#22/#32): provided by DI
   readonly loadDepartures: (stopIds: readonly number[]) => Promise<readonly Departure[]>;
-  // TODO(#22/#32): provided by DI
   readonly loadAlerts: () => Promise<readonly TransitAlert[]>;
 }
 

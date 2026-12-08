@@ -47,7 +47,6 @@ export interface PackageInfo {
 
 export interface DataPackStoreDeps {
   /**
-   * TODO(#32): read from the event table (event.downloadedAt, as lineupStore does).
    * `stale` comes from here: domain cacheValidity only says whether the event is
    * over or a short-lived cache (10 min – 3 h) expired, not that a newer package exists.
    */
@@ -57,7 +56,6 @@ export interface DataPackStoreDeps {
    * before the "saving" step). `signal` is checked before each step and before the
    * transaction; an abort throws an error named "AbortError" and saves nothing.
    * No resume: every call starts from the first step.
-   * TODO(#32): EventPackageDownloader.download.bind(downloader) – no adapter needed.
    */
   readonly downloadPackage: (
     eventId: string,

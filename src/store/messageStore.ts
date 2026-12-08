@@ -22,7 +22,6 @@ export interface MessageStoreDeps {
   readonly queueMessage: Pick<QueueMessageUseCase, "execute">;
   readonly retryMessage: Pick<RetryMessageUseCase, "execute">;
   readonly syncOutbox: Pick<SyncOutboxUseCase, "execute">;
-  // TODO(#22/#32): provided by DI
   readonly loadMessages: (crewId: string) => Promise<readonly OutboxMessage[]>;
 }
 

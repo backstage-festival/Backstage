@@ -250,13 +250,7 @@ export const strings = {
     badges: "Odznaki",
     accessibility: "Dostępność",
     login: "Logowanie",
-    /** TEMP (#32): dev switch of the mock GPS – „DEV: pozycja – brama / S2”. */
-    devPosition: (where: string) => `DEV: pozycja – ${where}`,
-    devPositionGate: "brama",
-    devPositionStage: (stageNumber: number) => `S${stageNumber}`,
-    devPositionNone: "brak GPS",
-    devPositionHint: "Przełącza testowy GPS: brama, scena, brak sygnału",
-    /** TEMP (#32): dev link – the next mocked write fails once (rollback demo). */
+    /** Demo switch (dev builds and the demo APK): the next write fails once (rollback demo). */
     devFailNextWrite: "DEV: następny zapis – błąd",
     devFailNextWriteHint:
       "Następny zapis, na przykład check-in albo dodanie do planu, nie uda się i zostanie cofnięty",
@@ -1128,30 +1122,6 @@ export const strings = {
       saving: "Zapisywanie danych.",
       stopped: "Pobieranie przerwane. Nic nie zostało zapisane.",
       complete: "Wszystkie zbiory pobrane. Gotowe do pracy offline.",
-    },
-  },
-
-  /** TEMP until #32: dev panel on S02 (only in __DEV__ builds). */
-  dev: {
-    title: "Dev",
-    failAtDepartures: "Zerwij przy odjazdach",
-    slow: "Wolno",
-    fast: "Szybko",
-    goOffline: "Offline",
-    goOnline: "Online",
-    resetMock: "Reset mocka",
-    saveDespiteAbort: "Zapisz mimo przerwania",
-    a11y: {
-      failAtDepartures: "Dev: zerwij połączenie przy pobieraniu odjazdów",
-      saveDespiteAbort:
-        "Dev: następne pobieranie zapisze paczkę mimo przerwania",
-      speed: (fast: boolean) =>
-        fast
-          ? "Dev: szybkie pobieranie, krok co 0,2 sekundy"
-          : "Dev: wolne pobieranie, krok co 2 sekundy",
-      network: (online: boolean) =>
-        online ? "Dev: przełącz na offline" : "Dev: przełącz na online",
-      resetMock: "Dev: przywróć mock do stanu startowego",
     },
   },
 } as const;

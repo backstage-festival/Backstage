@@ -8,7 +8,6 @@ import type { LoadStatus } from "./optimistic";
 
 export interface BadgesStoreDeps {
   readonly getBadges: Pick<GetBadgesUseCase, "execute">;
-  // TODO(#22/#32): provided by DI
   readonly loadCheckIns: (userId: string) => Promise<readonly CheckIn[]>;
   /** Clock in ms – injected so tests can pin "now". */
   readonly now: () => number;
