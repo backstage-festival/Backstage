@@ -10,9 +10,8 @@ export type LeaveNowAlertSetting = "sound" | "vibrate" | "muted";
 export type SnoozeMinutes = 5 | 10 | 15;
 
 /**
- * S10 settings. Values and defaults follow the user_settings table and S10.
- * TODO(#32): user_settings has no column for snoozeMinutes – alert_lead_minutes
- * is the alert lead time, not the snooze length.
+ * S10 settings. Values and defaults follow the user_settings table and S10;
+ * snoozeMinutes is the snooze_minutes column (schema v3, #32).
  */
 export interface AccessibilitySettings {
   readonly highContrast: boolean;
@@ -47,7 +46,9 @@ const SETTING_KEYS: readonly SettingKey[] = [
 export interface SettingsStoreDeps {
   // TODO(#32): settings repository / use case – no contract in src/domain yet.
   /** null = the user has no saved row yet, defaults apply. */
-  readonly loadSettings: (userId: string) => Promise<AccessibilitySettings | null>;
+  readonly loadSettings: (
+    userId: string,
+  ) => Promise<AccessibilitySettings | null>;
   /**
    * Writes one key only, so a write never carries optimistic values of other keys
    * (a rollback would leave RAM and storage out of sync).
@@ -78,7 +79,10 @@ export interface SettingsState extends SettingsData {
    * Optimistic: the value applies at once. Before load() (no user) it is only
    * kept in RAM. Several taps on one key are allowed – the last one wins.
    */
-  update<K extends SettingKey>(key: K, value: AccessibilitySettings[K]): Promise<boolean>;
+  update<K extends SettingKey>(
+    key: K,
+    value: AccessibilitySettings[K],
+  ): Promise<boolean>;
   clearError(): void;
   /** Back to the defaults; late responses of earlier calls are dropped. */
   reset(): void;
@@ -86,10 +90,14 @@ export interface SettingsState extends SettingsData {
 
 export type SettingsStore = ReturnType<typeof createSettingsStore>;
 
-type MutableSettings = { -readonly [K in SettingKey]: AccessibilitySettings[K] };
+type MutableSettings = {
+  -readonly [K in SettingKey]: AccessibilitySettings[K];
+};
 
 /** Only the six settings, without status fields. */
-export const settingsOf = (state: AccessibilitySettings): AccessibilitySettings => ({
+export const settingsOf = (
+  state: AccessibilitySettings,
+): AccessibilitySettings => ({
   highContrast: state.highContrast,
   colorVisionMode: state.colorVisionMode,
   textSize: state.textSize,
@@ -108,7 +116,11 @@ export const withSetting = <K extends SettingKey>(
   return next;
 };
 
-const copyKey = <K extends SettingKey>(target: MutableSettings, source: AccessibilitySettings, key: K): void => {
+const copyKey = <K extends SettingKey>(
+  target: MutableSettings,
+  source: AccessibilitySettings,
+  key: K,
+): void => {
   target[key] = source[key];
 };
 
@@ -120,14 +132,20 @@ const initialSettingsData = (): SettingsData => ({
   lastError: null,
 });
 
-const withKey = (keys: ReadonlySet<SettingKey>, key: SettingKey): ReadonlySet<SettingKey> => {
+const withKey = (
+  keys: ReadonlySet<SettingKey>,
+  key: SettingKey,
+): ReadonlySet<SettingKey> => {
   if (keys.has(key)) return keys;
   const next = new Set(keys);
   next.add(key);
   return next;
 };
 
-const withoutKey = (keys: ReadonlySet<SettingKey>, key: SettingKey): ReadonlySet<SettingKey> => {
+const withoutKey = (
+  keys: ReadonlySet<SettingKey>,
+  key: SettingKey,
+): ReadonlySet<SettingKey> => {
   if (!keys.has(key)) return keys;
   const next = new Set(keys);
   next.delete(key);
@@ -157,7 +175,8 @@ export function createSettingsStore(deps: SettingsStoreDeps) {
         const state = get();
         const merged: MutableSettings = { ...settingsOf(state) };
         for (const key of SETTING_KEYS) {
-          if (!state.pendingKeys.has(key) && !settledKeys.has(key)) copyKey(merged, loaded, key);
+          if (!state.pendingKeys.has(key) && !settledKeys.has(key))
+            copyKey(merged, loaded, key);
         }
         set({ ...merged, loadStatus: "ready" });
         return true;
@@ -181,7 +200,10 @@ export function createSettingsStore(deps: SettingsStoreDeps) {
       // 1. Optimistic change in RAM (0 ms) – the theme switches at once.
       set((current) => ({
         ...withSetting(settingsOf(current), key, value),
-        pendingKeys: current.userId === null ? current.pendingKeys : withKey(current.pendingKeys, key),
+        pendingKeys:
+          current.userId === null
+            ? current.pendingKeys
+            : withKey(current.pendingKeys, key),
         lastError: null,
       }));
 
@@ -192,7 +214,10 @@ export function createSettingsStore(deps: SettingsStoreDeps) {
         await deps.saveSetting(userId, key, value);
         if (startedIn !== epoch) return true;
         settledKeys.add(key);
-        if (isLatest()) set((current) => ({ pendingKeys: withoutKey(current.pendingKeys, key) }));
+        if (isLatest())
+          set((current) => ({
+            pendingKeys: withoutKey(current.pendingKeys, key),
+          }));
         return true;
       } catch {
         if (startedIn !== epoch) return false;
