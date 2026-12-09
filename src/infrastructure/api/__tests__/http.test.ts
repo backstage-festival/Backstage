@@ -1,5 +1,5 @@
 import { strings } from "../../../strings";
-import { ApiError, fetchJson } from "../http";
+import { ApiError, fetchJson, fetchWithTimeout } from "../http";
 
 const URL = "https://example.test/data";
 
@@ -109,5 +109,55 @@ describe("ApiError", () => {
     expect(error.message).toBe("za wolno");
     expect(error.name).toBe("ApiError");
     expect(error.status).toBeNull();
+  });
+});
+
+describe("fetchWithTimeout", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    fetchMock.mockReset();
+    global.fetch = fetchMock;
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    global.fetch = originalFetch;
+  });
+
+  it("przekazuje ustawienia zapytania i dokłada sygnał budzika", async () => {
+    const response = fakeResponse(true, 200, () => Promise.resolve({}));
+    fetchMock.mockResolvedValue(response);
+
+    await expect(fetchWithTimeout(URL, { method: "POST", body: "x" })).resolves.toBe(response);
+
+    const init = fetchMock.mock.calls[0]?.[1];
+    expect(init).toMatchObject({ method: "POST", body: "x" });
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it("przerywa zapytanie po 10 s", async () => {
+    fetchMock.mockImplementation(
+      (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        }),
+    );
+
+    const result = fetchWithTimeout(URL).catch((e: unknown) => e);
+    await jest.advanceTimersByTimeAsync(10_000);
+
+    expect(await result).toMatchObject({ message: "aborted" });
+  });
+
+  it("nie rusza zapytania, które ma już własny sygnał", async () => {
+    const response = fakeResponse(true, 200, () => Promise.resolve({}));
+    fetchMock.mockResolvedValue(response);
+    const own = new AbortController();
+
+    await fetchWithTimeout(URL, { signal: own.signal });
+
+    expect(fetchMock.mock.calls[0]?.[1]?.signal).toBe(own.signal);
+    expect(jest.getTimerCount()).toBe(0);
   });
 });

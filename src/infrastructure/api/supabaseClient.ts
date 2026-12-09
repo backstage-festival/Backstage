@@ -1,5 +1,6 @@
 import "expo-sqlite/localStorage/install";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { fetchWithTimeout } from "./http";
 
 let client: SupabaseClient | null = null;
 
@@ -26,5 +27,6 @@ function createSupabase(): SupabaseClient {
       persistSession: true,
       detectSessionInUrl: false,
     },
+    global: { fetch: fetchWithTimeout },
   });
 }
