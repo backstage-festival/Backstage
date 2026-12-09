@@ -1,5 +1,6 @@
 import type { Departure, Stop, TransitAlert } from "../../domain/entities/Transit";
-import { ApiError, fetchJson } from "./http";
+import { ApiError } from "./http";
+import { fetchJsonWithRetry } from "./withRetry";
 import {
   isRecord,
   readArray,
@@ -21,7 +22,7 @@ export type JsonFetcher = (url: string) => Promise<unknown>;
 
 export class CkanClient {
   constructor(
-    private readonly fetcher: JsonFetcher = fetchJson,
+    private readonly fetcher: JsonFetcher = fetchJsonWithRetry,
     private readonly now: () => Date = () => new Date(),
   ) {}
 

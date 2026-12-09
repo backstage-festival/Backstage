@@ -1,7 +1,8 @@
 import type { Coordinates } from "../../domain/entities/common";
 import type { WeatherForecast, WeatherSummary } from "../../domain/entities/Weather";
 import type { JsonFetcher } from "./CkanClient";
-import { ApiError, fetchJson } from "./http";
+import { ApiError } from "./http";
+import { fetchJsonWithRetry } from "./withRetry";
 import { isRecord, readArray, toIsoUtc } from "./parse";
 
 const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
@@ -17,7 +18,7 @@ export interface HourlyColumns {
 
 export class OpenMeteoClient {
   constructor(
-    private readonly fetcher: JsonFetcher = fetchJson,
+    private readonly fetcher: JsonFetcher = fetchJsonWithRetry,
     private readonly now: () => Date = () => new Date(),
   ) {}
 

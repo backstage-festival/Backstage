@@ -36,6 +36,14 @@ export const strings = {
     errorPrefix: "Błąd:",
   },
 
+  /** ApiError messages (http.ts) – shown when a network call fails. */
+  apiError: {
+    timeout: "Minął czas na połączenie. Spróbuj ponownie.",
+    network: "Brak dostępu do internetu. Dane z telefonu nadal działają.",
+    http: (status: number) => `Serwer zwrócił błąd ${status}. Spróbuj później.`,
+    parse: "Serwer odpowiedział w złym formacie.",
+  },
+
   /** Short status words shared by several components. */
   status: {
     queued: "W kolejce",
