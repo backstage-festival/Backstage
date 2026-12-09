@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { size, spacing, textStyles } from "@/theme/theme";
@@ -45,7 +46,7 @@ function PlanNoteRowBase({ label, accessibilityLabel, tone, action, onDismiss }:
   return (
     <View style={[styles.stack, fixed ? { height: PLAN_NOTE_HEIGHT } : null]} accessibilityLiveRegion="polite">
       <View
-        accessible
+        {...A11Y_GROUP}
         accessibilityRole="text"
         accessibilityLabel={statusTagLabel(accessibilityLabel, tone, theme)}
         // StatusTag has no numberOfLines: at 100 % the box is one tag line high.

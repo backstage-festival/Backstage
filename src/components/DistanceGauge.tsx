@@ -1,49 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, StyleSheet, Text, View } from "react-native";
+import { Animated, StyleSheet, Text, View } from "react-native";
 
-import { shortestRotation } from "@/hooks/tentRows";
+import { A11Y_GROUP } from "./a11yGroup";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
-import { motion, radius, size, spacing, textStyle } from "@/theme/theme";
+import { radius, size, spacing, textStyle } from "@/theme/theme";
 import type { DistanceGaugeProps } from "@/types/components";
 
 import { Button } from "./Button";
 import { Icon } from "./Icon";
-import { useReduceMotion } from "./motion";
+import { useCompassRotation, useReduceMotion } from "./motion";
 import { StatusTag } from "./StatusTag";
 
 const t = strings.concert;
 
 /** S05: the ring is 48 dp, like a touch target (size.iconButton). */
 const RING = size.iconButton;
-
-/** Arrow rotation along the shortest turn (C06); instant under reduced motion. */
-function useRotation(bearingDeg: number, reduceMotion: boolean) {
-  const [rotation] = useState(() => new Animated.Value(0));
-  const current = useRef(0);
-  const rotate = useMemo(
-    () => rotation.interpolate({ inputRange: [0, 360], outputRange: ["0deg", "360deg"] }),
-    [rotation],
-  );
-
-  useEffect(() => {
-    current.current = shortestRotation(current.current, bearingDeg);
-    if (reduceMotion) {
-      rotation.setValue(current.current);
-      return undefined;
-    }
-    const animation = Animated.timing(rotation, {
-      toValue: current.current,
-      duration: motion.compass.duration,
-      easing: Easing.bezier(...motion.compass.easing),
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [bearingDeg, reduceMotion, rotation]);
-
-  return rotate;
-}
 
 /**
  * S05 · DistanceGauge – 48 dp ring with the arrow to the stage, the distance
@@ -65,7 +36,8 @@ export function DistanceGauge({
   const { theme, level } = useTheme();
   const c = theme.colors;
   const reduceMotion = useReduceMotion();
-  const rotate = useRotation(bearingDeg ?? 0, reduceMotion);
+  // Same compass rotation as C06: shortest turn, < 2° ignored, instant under reduced motion.
+  const rotate = useCompassRotation(bearingDeg ?? 0, !reduceMotion);
   const inRange = state === "inRange";
   const stacked = level > 0;
 
@@ -75,7 +47,7 @@ export function DistanceGauge({
       style={[styles.block, { borderColor: c.divider, borderTopWidth: theme.borderWidth.hairline, borderBottomWidth: theme.borderWidth.hairline }]}
     >
       <View style={[styles.row, stacked ? styles.rowStacked : null]}>
-        <View accessible accessibilityLabel={accessibilityLabel} accessibilityLiveRegion="polite" style={styles.reading}>
+        <View {...A11Y_GROUP} accessibilityLabel={accessibilityLabel} accessibilityLiveRegion="polite" style={styles.reading}>
           <View
             style={[
               styles.ring,

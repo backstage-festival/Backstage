@@ -1,11 +1,13 @@
 /**
  * Pure view mappers for S07 / 07b (Namiot). No React, no stores.
- * The direction to the target (bearing) is a parameter – the domain version
- * lives on another branch (see src/mocks/bearing.ts).
+ * The direction to the target (bearing) is a parameter (`BearingFn`);
+ * screens pass `bearingBetween`, the adapter over the domain bearingCalculator.
  */
 import { formatTime } from "@/components/mappers";
+import { normalizeDegrees } from "@/components/rotation";
 import type { Coordinates } from "@/domain/entities/common";
 import type { SavedPlace, SavedPlaceType } from "@/domain/entities/SavedPlace";
+import { calculateBearingInDegrees } from "@/domain/utils/bearingCalculator";
 import { calculateDistanceInMeters } from "@/domain/utils/distanceCalculator";
 import { DEFAULT_WALKING_SPEED_MPS } from "@/domain/utils/leaveNowCalculator";
 import { strings } from "@/strings";
@@ -41,6 +43,13 @@ export function distanceBetween(from: Coordinates, to: Coordinates): number {
   return calculateDistanceInMeters(from.latitude, from.longitude, to.latitude, to.longitude);
 }
 
+/**
+ * `BearingFn` over the domain bearingCalculator (lat/lon arguments → Coordinates).
+ * The domain value is rounded to whole degrees, 0–359.
+ */
+export const bearingBetween: BearingFn = (from, to) =>
+  calculateBearingInDegrees(from.latitude, from.longitude, to.latitude, to.longitude);
+
 const kmText = (m: number): string => (m / METERS_PER_KM).toFixed(1).replace(".", ",");
 
 /** 240 → „240 m”, 1234 → „1,2 km”. Uppercase („240 M”) comes from the text style. */
@@ -62,26 +71,34 @@ export function walkMinutes(meters: number, speedMps: number = DEFAULT_WALKING_S
   return Math.max(1, Math.round(meters / speedMps / 60));
 }
 
-/** Any angle → 0 ≤ a < 360. */
-export function normalizeDegrees(degrees: number): number {
-  return ((degrees % 360) + 360) % 360;
-}
-
 /** Arrow angle: bearing to the target relative to where the top of the phone points. */
 export function relativeAngle(bearing: number, heading: number): number {
   return normalizeDegrees(bearing - heading);
 }
 
 /**
- * Next value for the rotation Animated.Value. `current` is unbounded (it keeps
- * turning past 360), `target` is 0–360. Returns current + the shortest turn,
- * so 350° → 10° turns +20°, not −340°.
+ * 07b: how long the guide waits for a GPS fix (permission granted) before it
+ * says „Brak sygnału GPS” instead of „Szukam pozycji…”. A cold fix outdoors
+ * usually takes 5–20 s; under a roof or a tent it may never come, so after
+ * 30 s the user gets the S07 advice (go outside, try again). „Spróbuj ponownie”
+ * starts a new wait.
  */
-export function shortestRotation(current: number, target: number): number {
-  let delta = normalizeDegrees(target) - normalizeDegrees(current);
-  if (delta > 180) delta -= 360;
-  if (delta <= -180) delta += 360;
-  return current + delta;
+export const POSITION_WAIT_MS = 30_000;
+
+export type PositionWait = "ready" | "locating" | "timedOut";
+
+export interface PositionWaitInput {
+  readonly hasPosition: boolean;
+  /** When the current wait started (permission granted or retry); null = not started yet. */
+  readonly sinceMs: number | null;
+  readonly nowMs: number;
+}
+
+/** A fix always wins, also after a time-out; otherwise locating until POSITION_WAIT_MS has passed. */
+export function positionWaitStatus({ hasPosition, sinceMs, nowMs }: PositionWaitInput): PositionWait {
+  if (hasPosition) return "ready";
+  if (sinceMs === null) return "locating";
+  return nowMs - sinceMs >= POSITION_WAIT_MS ? "timedOut" : "locating";
 }
 
 export interface CompassInput {
@@ -89,12 +106,18 @@ export interface CompassInput {
   readonly heading: number | null;
   /** No heading arrived within the wait time → the phone has no compass. */
   readonly headingTimedOut: boolean;
+  /** No GPS fix within POSITION_WAIT_MS (positionWaitStatus). */
+  readonly positionTimedOut: boolean;
 }
 
-export function compassStateOf({ distanceM, heading, headingTimedOut }: CompassInput): CompassState {
-  if (distanceM !== null && distanceM < NEAR_DISTANCE_M) return "near";
+/**
+ * Without a position there is neither distance nor direction, so the GPS state
+ * comes before the compass one: „Szukam pozycji…”, then „Brak sygnału GPS”.
+ */
+export function compassStateOf({ distanceM, heading, headingTimedOut, positionTimedOut }: CompassInput): CompassState {
+  if (distanceM === null) return positionTimedOut ? "noFix" : "locating";
+  if (distanceM < NEAR_DISTANCE_M) return "near";
   if (heading === null) return headingTimedOut ? "noHeading" : "calibrating";
-  if (distanceM === null) return "calibrating";
   return "guiding";
 }
 
@@ -119,6 +142,10 @@ export function compassA11yLabel(state: CompassState, label: string, distanceM: 
       return t.a11y.compassNear(t.a11y.metersSpoken(Math.max(0, Math.round(distanceM ?? 0))));
     case "calibrating":
       return t.a11y.compassCalibrating;
+    case "locating":
+      return t.a11y.compassLocating;
+    case "noFix":
+      return t.a11y.compassNoFix;
     case "noHeading":
       return t.a11y.compassNoHeading(
         distanceM === null ? null : t.a11y.compassTarget(label, spokenDistance(distanceM)),
@@ -245,27 +272,25 @@ export function nextPlace(saved: readonly SavedPlace[]): { label: string; type: 
   return { label: t.defaultPlaceLabel(others + 1), type: "other" };
 }
 
-export type TentRow =
-  | { readonly type: "header"; readonly key: string; readonly label: string }
-  | { readonly type: "place"; readonly key: string; readonly item: SavedPlaceItemData };
+/** One C08 row; „Inne miejsca” sits in the ListHeaderComponent (L-Listy). */
+export interface TentRow {
+  readonly key: string;
+  readonly item: SavedPlaceItemData;
+}
 
-/** S07 list under the tent pass: „Inne miejsca” + every place except the pass. */
+/** S07 list under the tent pass: every place except the pass. */
 export function buildTentRows(
   saved: readonly SavedPlace[],
   tentId: string | null,
   position: Coordinates | null,
   pendingIds: ReadonlySet<string>,
 ): readonly TentRow[] {
-  const others = saved.filter((place) => place.id !== tentId);
-  if (others.length === 0) return [];
-  return [
-    { type: "header", key: "header-other", label: t.otherPlaces },
-    ...others.map(
+  return saved
+    .filter((place) => place.id !== tentId)
+    .map(
       (place): TentRow => ({
-        type: "place",
         key: place.id,
         item: toSavedPlaceItemProps(place, "row", position, pendingIds.has(place.id)),
       }),
-    ),
-  ];
+    );
 }

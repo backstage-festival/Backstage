@@ -106,12 +106,21 @@ export interface NowPassProps {
 
 export type ConnectionBarState = "online" | "offline" | "syncing" | "noData";
 
+/** What „syncing” means: sending queued messages or downloading the event datasets (S02). */
+export type ConnectionBarSyncKind = "messages" | "datasets";
+
 export interface ConnectionBarProps {
   state: ConnectionBarState;
   detail: string; // „Dane z 14:05”
+  /** 200 %: shorter detail for the one-line bar („14:05”); default `detail`. */
+  compactDetail?: string;
   queued: number;
   syncProgress?: { done: number; total: number };
   trailing?: string; // „Odświeżę sam”
+  /** Default "messages" („Wysyłanie 3 wiadomości”); "datasets" = „Pobieranie danych 2/5” (E02b). */
+  syncKind?: ConnectionBarSyncKind;
+  /** Default true. false = no live region – the screen announces on its own (S02 modal). */
+  announce?: boolean;
   testID?: string;
 }
 
@@ -182,6 +191,11 @@ export interface ButtonProps {
   width: "fill" | "hug";
   /** Read by TalkBack; when disabled without disabledReason it carries the reason (no visible text). */
   accessibilityHint?: string;
+  /**
+   * TalkBack label when the visible word is not enough – C09 destructive:
+   * verb + object („Usuń Parking P2” for a visible „Usuń”). Default: label.
+   */
+  accessibilityLabel?: string;
   /** link only: underlined label (S01). */
   underline?: boolean;
   /** Toggle that is on (S05 „W planie”): read as „wybrany”; secondary on dark gets the laminate fill. */
@@ -298,6 +312,8 @@ export interface LeaveNowAlertProps {
   meta: string; // „Wilga i Fale · 20:15 · 450 m”
   /** Read once when the alert appears (C02 „ogłoszenie”). */
   announcement: string;
+  /** The texts as one TalkBack stop (eyebrow → title → meta, full sentences; leaveNowTextLabel). */
+  textLabel: string;
   mode: LeaveNowAlertMode;
   snoozeMinutes: 5 | 10 | 15;
   canSnooze: boolean;
@@ -367,12 +383,15 @@ export interface SavedPlaceItemProps {
 /* C06 · CompassArrow                                                   */
 /* ------------------------------------------------------------------ */
 
-export type CompassState = "guiding" | "near" | "calibrating" | "noHeading";
+/** locating: no GPS fix yet; noFix: none within POSITION_WAIT_MS (07b, S07 „Brak sygnału GPS”). */
+export type CompassState = "guiding" | "near" | "calibrating" | "noHeading" | "locating" | "noFix";
 
 export interface CompassArrowProps {
   state: CompassState;
-  /** Arrow angle already relative to the top of the phone, 0–360° clockwise. */
+  /** Arrow angle already relative to the top of the phone (bearing − heading), 0–360° clockwise. */
   bearingDeg: number;
+  /** Where the top of the phone points, 0–359° clockwise from north; null = no compass reading. The dial turns by −heading. */
+  headingDeg: number | null;
   distance: string; // „240 m”
   walk: string | null; // „3 min”
   accuracy: string; // „±8 m”
@@ -440,6 +459,8 @@ export interface ConfirmDialogProps {
   /** Safe choice – gets the default TalkBack focus („Zostaw”). */
   cancelLabel: string;
   confirmLabel: string; // destructive
+  /** C09 destructive: TalkBack label verb + object („Usuń Parking P2”); default confirmLabel. */
+  confirmAccessibilityLabel?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -476,13 +497,67 @@ export interface TextFieldProps {
 /* PassFrame – laminate pass shell (C01 NowPass, C08 tent, S01)          */
 /* ------------------------------------------------------------------ */
 
+/** Band colour of the pass: ink (default) or success (S02 / E02c „5/5 zbiorów”). */
+export type PassBandTone = "ink" | "success";
+
 export interface PassFrameProps {
   band: string; // „All access”
   bandTrailing?: string; // „2–4.07.2027”
   /** Band label font: condensed (S01 „ALL ACCESS”) or mono (tent, default). Trailing label is always mono. */
   bandLook?: "condensed" | "mono";
+  /** Ink band with laminate text (default) or success band with dark text (E02c). */
+  bandTone?: PassBandTone;
+  /** Icon before the band label, in the band text colour (E02c: ✓). */
+  bandIcon?: IconName;
   /** One TalkBack stop for the whole pass when set (S01); otherwise children are read. */
   accessibilityLabel?: string;
   children: ReactNode;
+  testID?: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Badges (C07, S09)                                                    */
+/* ------------------------------------------------------------------ */
+
+export type BadgeState = "earned" | "inProgress" | "locked";
+
+export interface BadgeItemProps {
+  name: string; // „Przygotowany” – may hold a soft hyphen (U+00AD)
+  state: BadgeState;
+  detail: string; // „Pt 19:58” / „2/3 sceny” / „Check-in po 1:00”
+  /** Not drawn (E09 has no bar) – kept for the TalkBack label. */
+  progress?: { done: number; total: number };
+  /** Earned during the last load – „NOWE” tag (earned only). */
+  isNew: boolean;
+  /** C07 draws an icon but has no prop for it. */
+  icon: IconName;
+  /** Built by the mapper, like SavedPlaceItem: „Pierwszy check-in, zdobyta, piątek 19:58”. */
+  accessibilityLabel: string;
+  testID?: string;
+}
+
+export interface CheckInRowProps {
+  title: string; // „Wilga i Fale”
+  meta: string; // „S1 Główna · Pt 20:22”
+  /** „0702-S1-03” – drawn as „Nº 0702-S1-03”; absent = hidden. */
+  serial?: string;
+  accessibilityLabel: string;
+  testID?: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* C13 · DatasetRow (S02)                                               */
+/* ------------------------------------------------------------------ */
+
+export type DatasetRowState = "missing" | "stale" | "waiting" | "downloading" | "done" | "failed";
+
+export interface DatasetRowProps {
+  name: string; // „Odjazdy”
+  /** „pobrano 28.06, 19:12”; empty = no meta line. */
+  meta: string;
+  state: DatasetRowState;
+  icon: IconName;
+  /** The whole row is one TalkBack stop: „Odjazdy, rozkład 2–4.07, czeka”. */
+  accessibilityLabel: string;
   testID?: string;
 }

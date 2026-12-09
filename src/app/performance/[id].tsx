@@ -2,16 +2,17 @@ import { router, useLocalSearchParams } from "expo-router";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { A11Y_GROUP } from "@/components/a11yGroup";
 import { Button } from "@/components/Button";
 import { CheckInRange } from "@/components/CheckInRange";
 import { ConcertPass } from "@/components/ConcertPass";
 import { ConnectionBar } from "@/components/ConnectionBar";
 import { DistanceGauge } from "@/components/DistanceGauge";
 import { IconButton } from "@/components/IconButton";
-import { ScreenState } from "@/components/ScreenState";
+import { ScreenState, type ScreenStateKind } from "@/components/ScreenState";
 import { StatusTag } from "@/components/StatusTag";
 import { firstParam } from "@/hooks/tentRows";
-import { useConcertScreen } from "@/hooks/useConcertScreen";
+import { type ConcertScreen as ConcertScreenData, useConcertScreen } from "@/hooks/useConcertScreen";
 import { useConnectionBar } from "@/hooks/useConnectionBar";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -25,6 +26,37 @@ const goBack = (): void => {
   else router.replace("/");
 };
 
+/** X-Stan without a concert on screen: skeleton (after 300 ms), read error or unknown id. */
+function stateFor(screen: Exclude<ConcertScreenData, { status: "ready" }>): ScreenStateKind {
+  switch (screen.status) {
+    case "loading":
+      return { kind: "loading" };
+    case "loadError":
+      return {
+        kind: "message",
+        empty: {
+          kind: "loadError",
+          eyebrow: strings.screen.loadErrorEyebrow,
+          title: t.loadError.heading,
+          body: t.loadError.body,
+          primary: { label: t.loadError.retry, onPress: screen.retry, prominent: true },
+          secondary: { label: t.notFound.back, onPress: goBack },
+        },
+      };
+    case "notFound":
+      return {
+        kind: "message",
+        empty: {
+          kind: "loadError",
+          eyebrow: t.notFound.eyebrow,
+          title: t.notFound.heading,
+          body: t.notFound.body,
+          primary: { label: t.notFound.back, onPress: goBack },
+        },
+      };
+  }
+}
+
 /** S05 · Karta koncertu – pass, distance to the stage, plan toggle and check-in (modal). */
 export default function ConcertScreen() {
   // Typed routes say string, but without .expo/types (CI) the param is string | string[] | undefined.
@@ -36,28 +68,11 @@ export default function ConcertScreen() {
   const c = theme.colors;
   const background = { backgroundColor: c.background };
 
-  if (screen.status === "loading") {
-    // Local data: no spinner, just the background until the line-up is read.
-    return <SafeAreaView edges={["top", "bottom"]} style={[styles.screen, background]} />;
-  }
-
-  if (screen.status === "notFound") {
+  if (screen.status !== "ready") {
     return (
       <SafeAreaView edges={["top", "bottom"]} style={[styles.screen, background]}>
         <View style={styles.fill}>
-          <ScreenState
-            title={t.notFound.title}
-            state={{
-              kind: "message",
-              empty: {
-                kind: "loadError",
-                eyebrow: t.notFound.eyebrow,
-                title: t.notFound.heading,
-                body: t.notFound.body,
-                primary: { label: t.notFound.back, onPress: goBack },
-              },
-            }}
-          />
+          <ScreenState title={t.notFound.title} state={stateFor(screen)} />
         </View>
         <ConnectionBar {...bar} />
       </SafeAreaView>
@@ -87,7 +102,7 @@ export default function ConcertScreen() {
 
         {/* 3 · Conflict (only when not in the plan) */}
         {conflict ? (
-          <View accessible accessibilityLabel={conflict.accessibilityLabel}>
+          <View {...A11Y_GROUP} accessibilityLabel={conflict.accessibilityLabel}>
             <StatusTag label={conflict.label} tone="warning" fill="solid" />
           </View>
         ) : null}
@@ -109,14 +124,14 @@ export default function ConcertScreen() {
             onPress={plan.toggle}
           />
           {plan.note ? (
-            <View accessible accessibilityLabel={plan.note.accessibilityLabel}>
+            <View {...A11Y_GROUP} accessibilityLabel={plan.note.accessibilityLabel}>
               <StatusTag label={plan.note.label} tone="error" fill="outline" />
             </View>
           ) : null}
 
           {/* 6 · Check-in */}
           {status.kind === "checkedIn" ? (
-            <View accessible accessibilityLabel={t.a11y.checkedIn} accessibilityLiveRegion="polite">
+            <View {...A11Y_GROUP} accessibilityLabel={t.a11y.checkedIn} accessibilityLiveRegion="polite">
               <StatusTag label={t.checkedIn} tone="success" icon="inPlan" fill="solid" />
             </View>
           ) : (
@@ -134,7 +149,7 @@ export default function ConcertScreen() {
           )}
           {checkIn.range ? <CheckInRange {...checkIn.range} /> : null}
           {checkIn.error ? (
-            <View accessible accessibilityLabel={checkIn.error.accessibilityLabel} accessibilityLiveRegion="polite">
+            <View {...A11Y_GROUP} accessibilityLabel={checkIn.error.accessibilityLabel} accessibilityLiveRegion="polite">
               <StatusTag label={checkIn.error.label} tone="error" fill="outline" />
             </View>
           ) : null}

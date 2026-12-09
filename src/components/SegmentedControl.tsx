@@ -1,13 +1,14 @@
+import { FocusRing } from "./FocusRing";
 import { memo, useCallback } from "react";
 import { Pressable, StyleSheet, Text, View, type DimensionValue, type StyleProp, type ViewStyle } from "react-native";
 
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle, type TextLevel, type Theme } from "@/theme/theme";
 import type { SegmentedControlProps, SegmentedOption } from "@/types/components";
 
-/** C13 chips („zakres”): 176 × 48 outer, frame 1.5, segments 45 high. */
+/** C13 chips („zakres”): 176 × 48 outer (frame inside), full width and size.control high when the text is enlarged. */
 const CHIPS_WIDTH = 176;
-const CHIPS_INNER_HEIGHT = 45;
 /** C13 dayTabs at 200 %: two columns. */
 const TWO_COLUMNS: DimensionValue = "47%";
 
@@ -27,6 +28,7 @@ interface SegmentProps<T extends string> {
 function SegmentBase<T extends string>({ option, selected, single, tab, look, theme, level, onPress }: SegmentProps<T>) {
   const c = theme.colors;
   const handlePress = useCallback(() => onPress(option.value), [onPress, option.value]);
+  const focus = useFocusRing();
   const joined = look === "joined";
   const foreground = selected ? c.textOnLaminate : joined ? c.textSecondary : c.textPrimary;
 
@@ -47,8 +49,23 @@ function SegmentBase<T extends string>({ option, selected, single, tab, look, th
             level === 2 ? styles.joinedSegmentStacked : null,
           ]
         : look === "chips"
-        ? [styles.chip, { minHeight: CHIPS_INNER_HEIGHT }, selected ? { backgroundColor: c.laminate } : null]
-        : [styles.stage, selected ? { backgroundColor: c.laminate } : null];
+        ? [
+            styles.chip,
+            // The outer frame is size.control[level] (48 / 56 / 64); the segment fills what the frame leaves.
+            { minHeight: size.control[level] - theme.borderWidth.control * 2 },
+            selected ? { backgroundColor: c.laminate } : null,
+          ]
+        : [
+            styles.stage,
+            // 150 / 200 %: S1–S3 share the row, grow to size.control and get the dayTabs frame
+            // (E04-Plan-200; border on background 3,7:1, H01). 100 %: 48 × 48, no frame (C13).
+            level > 0 ? [styles.stageWide, { minHeight: size.control[level] }] : null,
+            selected
+              ? { backgroundColor: c.laminate }
+              : level > 0
+                ? { borderColor: c.border, borderWidth: theme.borderWidth.control }
+                : null,
+          ];
 
   const textName =
     look === "dayTabs" || joined ? (option.labelStyle ?? "displayS") : look === "chips" ? "chip" : "code";
@@ -56,6 +73,8 @@ function SegmentBase<T extends string>({ option, selected, single, tab, look, th
   return (
     <Pressable
       onPress={handlePress}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       accessibilityRole={tab ? "tab" : single ? "radio" : "button"}
       accessibilityLabel={option.accessibilityLabel ?? option.label}
       accessibilityState={single && !tab ? { checked: selected } : { selected }}
@@ -69,6 +88,14 @@ function SegmentBase<T extends string>({ option, selected, single, tab, look, th
           {option.sublabel}
         </Text>
       ) : null}
+      {/* dayTabs stand apart (gap 8): C09 outside. Joined / chips clip (overflow hidden), stage toggles touch: inside. */}
+      <FocusRing
+        visible={focus.focused}
+        radius={look === "dayTabs" || look === "stageToggles" ? radius.button : 0}
+        placement={look === "dayTabs" ? "outside" : "inside"}
+        // Inside rings lie on the segment fill: laminate when selected (dayTabs ring outside, on the background).
+        surface={selected && look !== "dayTabs" ? "laminate" : "dark"}
+      />
     </Pressable>
   );
 }
@@ -110,6 +137,7 @@ export function SegmentedControl<T extends string>({
       style={[
         // dayTabs wrap only at 200 % (2 + 1); below that the three always share one row.
         look === "dayTabs" ? [styles.dayTabs, level === 2 ? styles.dayTabsWrap : null] : styles.row,
+        look === "stageToggles" && level > 0 ? styles.stagesWide : null,
         look === "chips"
           ? [styles.chips, { borderColor: theme.colors.border, borderWidth: theme.borderWidth.control }]
           : null,
@@ -168,6 +196,8 @@ const styles = StyleSheet.create({
   chips: { width: CHIPS_WIDTH, borderRadius: radius.button, overflow: "hidden" },
   chipsWide: { width: "100%" },
   chip: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.s1 },
+  stagesWide: { gap: spacing.s2 },
+  stageWide: { flexGrow: 1, flexBasis: 0, width: undefined, height: undefined },
   stage: {
     width: size.touchMin,
     height: size.touchMin,

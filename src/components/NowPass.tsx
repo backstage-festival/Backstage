@@ -1,11 +1,14 @@
 import { memo, useCallback } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle } from "@/theme/theme";
 import type { NowPassProps } from "@/types/components";
 
+import { FocusRing } from "./FocusRing";
 import { usePressScale } from "./motion";
 import { stageNumber } from "./PerformanceCard";
 
@@ -38,6 +41,7 @@ function NowPassBase({
   const { theme, level } = useTheme();
   const c = theme.colors;
   const { scale, onPressIn, onPressOut } = usePressScale();
+  const focus = useFocusRing();
   const handlePress = useCallback(() => onPress(id), [onPress, id]);
 
   const clamped = Math.min(1, Math.max(0, progress));
@@ -59,6 +63,8 @@ function NowPassBase({
       onPress={handlePress}
       onPressIn={onPressIn}
       onPressOut={onPressOut}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
@@ -87,7 +93,7 @@ function NowPassBase({
             </Text>
           </View>
           <View
-            accessible
+            {...A11Y_GROUP}
             accessibilityRole="progressbar"
             accessibilityLabel={strings.plan.a11y.progress(percent)}
             accessibilityValue={{ min: 0, max: 100, now: percent }}
@@ -110,6 +116,7 @@ function NowPassBase({
           ]}
         />
       </Animated.View>
+      <FocusRing visible={focus.focused} radius={radius.pass} />
     </Pressable>
   );
 }

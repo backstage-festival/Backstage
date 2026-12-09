@@ -24,7 +24,10 @@ export function CheckInRange({ title, zone, progress, stageLabel, youLabel, test
   const c = theme.colors;
   const [width, setWidth] = useState(0);
   const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
-  const marker = theme.borderWidth.indicator;
+  // Light core (indicator width) in a dark textOnAccent outline: the core stands off the
+  // track and the background, the outline off the success zone (≥ 3:1 in every theme).
+  const outline = theme.borderWidth.control;
+  const marker = theme.borderWidth.indicator + outline * 2;
   // Marker centred on its point, but never past either end of the bar.
   const markerLeft = Math.min(Math.max(0, width - marker), Math.max(0, clamp01(progress) * width - marker / 2));
 
@@ -40,7 +43,13 @@ export function CheckInRange({ title, zone, progress, stageLabel, youLabel, test
         <View
           style={[
             styles.marker,
-            { width: marker, left: markerLeft, backgroundColor: c.textPrimary },
+            {
+              width: marker,
+              left: markerLeft,
+              backgroundColor: c.textPrimary,
+              borderColor: c.textOnAccent,
+              borderWidth: outline,
+            },
           ]}
         />
       </View>

@@ -1,41 +1,23 @@
 import { useEffect, useRef } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { motion, size, spacing, textStyle } from "@/theme/theme";
 import type { ConnectionBarProps, IconName } from "@/types/components";
 
+import { connectionBarText } from "./connectionBarText";
 import { Icon } from "./Icon";
-import { useReduceMotion } from "./motion";
+import { useReduceMotion, useSpin } from "./motion";
 
 /** C03: sync progress bar is 3 dp at the bottom edge. */
 const PROGRESS_HEIGHT = 3;
 
-function useSpin(active: boolean, reduceMotion: boolean) {
-  const rotation = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (!active || reduceMotion) {
-      rotation.stopAnimation();
-      rotation.setValue(0);
-      return undefined;
-    }
-    const loop = Animated.loop(
-      Animated.timing(rotation, {
-        toValue: 1,
-        duration: motion.syncSpin.duration,
-        easing: Easing.bezier(...motion.syncSpin.easing),
-        useNativeDriver: true,
-      }),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [active, reduceMotion, rotation]);
-
-  return rotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
-}
-
+/**
+ * C03 sync progress: the 3 dp bar grows with scaleX from the left edge
+ * (transformOrigin left), never with width, so it stays on the native driver.
+ */
 function useProgress(ratio: number, reduceMotion: boolean) {
   const value = useRef(new Animated.Value(ratio)).current;
 
@@ -59,7 +41,17 @@ function useProgress(ratio: number, reduceMotion: boolean) {
  * C03 · ConnectionBar – always right above the tab bar. Says where the data
  * comes from and how many messages wait. Polite live region; never takes focus.
  */
-export function ConnectionBar({ state, detail, queued, syncProgress, trailing, testID }: ConnectionBarProps) {
+export function ConnectionBar({
+  state,
+  detail,
+  compactDetail,
+  queued,
+  syncProgress,
+  trailing,
+  syncKind = "messages",
+  announce = true,
+  testID,
+}: ConnectionBarProps) {
   const { theme, level } = useTheme();
   const c = theme.colors;
   const reduceMotion = useReduceMotion();
@@ -70,7 +62,8 @@ export function ConnectionBar({ state, detail, queued, syncProgress, trailing, t
   const total = syncProgress?.total ?? queued;
   const ratio = total > 0 ? Math.min(1, done / total) : 0;
 
-  const spin = useSpin(syncing, reduceMotion);
+  // C03: the sync icon turns only while syncing (motion.syncSpin); still under reduced motion.
+  const spin = useSpin(syncing, !reduceMotion);
   const progress = useProgress(ratio, reduceMotion);
 
   const icon: IconName = syncing ? "sync" : online ? "signal" : "noSignal";
@@ -79,12 +72,19 @@ export function ConnectionBar({ state, detail, queued, syncProgress, trailing, t
   const iconColor = syncing ? c.textOnLaminate : c.offline;
 
   const stateWord = online ? strings.connection.online : strings.connection.offline;
-  const right = syncing ? strings.connection.progress(done, total) : trailing;
   const showQueue = !syncing && queued > 0;
+  const datasets = syncKind === "datasets";
+  // 200 %: one line, so the bar stays 56 high (K); TalkBack reads the full a11yLabel below.
+  const compact = level === 2;
+  const text = connectionBarText(
+    { state, detail, compactDetail, queued, done, total, trailing, syncKind },
+    compact,
+  );
+  const oneLine = compact ? ({ numberOfLines: 1, ellipsizeMode: "tail" } as const) : null;
 
   let a11yLabel: string;
   if (syncing) {
-    a11yLabel = strings.connection.a11y.syncing(done, total);
+    a11yLabel = datasets ? strings.dataPack.bar.a11y(done, total) : strings.connection.a11y.syncing(done, total);
   } else {
     a11yLabel = `${stateWord}. ${detail}.`;
     if (showQueue) a11yLabel += ` ${strings.connection.a11y.queued(queued)}`;
@@ -101,10 +101,10 @@ export function ConnectionBar({ state, detail, queued, syncProgress, trailing, t
   return (
     <View
       testID={testID}
-      accessible
+      {...A11Y_GROUP}
       accessibilityRole="text"
       accessibilityLabel={a11yLabel}
-      accessibilityLiveRegion="polite"
+      accessibilityLiveRegion={announce ? "polite" : "none"}
       style={[
         styles.bar,
         frame,
@@ -115,28 +115,37 @@ export function ConnectionBar({ state, detail, queued, syncProgress, trailing, t
         <Icon name={icon} size={size.iconSmall} color={iconColor} />
       </Animated.View>
 
-      <Text allowFontScaling={false} style={[styles.shrink, textStyle("barLabel", level), { color: labelColor }]}>
-        {syncing ? strings.connection.sending(total) : stateWord}
-        {syncing ? null : (
+      {/* The only part that shrinks: at 200 % a too long detail ends with „…”, the state word stays. */}
+      <Text
+        allowFontScaling={false}
+        {...oneLine}
+        style={[styles.shrink, textStyle("barLabel", level), { color: labelColor }]}
+      >
+        {text.lead}
+        {text.detail === null ? null : (
           <Text allowFontScaling={false} style={[textStyle("barMeta", level), { color: metaColor }]}>
             {strings.common.separator}
-            {detail}
+            {text.detail}
           </Text>
         )}
       </Text>
 
-      {showQueue ? (
-        <Text allowFontScaling={false} style={[styles.end, textStyle("barLabel", level), { color: labelColor }]}>
-          {strings.connection.queued(queued)}
-        </Text>
+      {text.queue !== null ? (
+        <View style={[styles.end, styles.queue]}>
+          {text.queueIcon ? <Icon name="clock" size={size.iconSmall} color={labelColor} /> : null}
+          <Text allowFontScaling={false} {...oneLine} style={[textStyle("barLabel", level), { color: labelColor }]}>
+            {text.queue}
+          </Text>
+        </View>
       ) : null}
 
-      {right ? (
+      {text.right !== null ? (
         <Text
           allowFontScaling={false}
-          style={[showQueue ? null : styles.end, textStyle("barLabel", level), { color: labelColor }]}
+          {...oneLine}
+          style={[text.queue !== null ? null : styles.end, textStyle("barLabel", level), { color: labelColor }]}
         >
-          {right}
+          {text.right}
         </Text>
       ) : null}
 
@@ -161,6 +170,7 @@ const styles = StyleSheet.create({
   },
   shrink: { flexShrink: 1 },
   end: { marginLeft: "auto" },
+  queue: { flexDirection: "row", alignItems: "center", gap: spacing.s1 },
   progress: {
     position: "absolute",
     left: 0,

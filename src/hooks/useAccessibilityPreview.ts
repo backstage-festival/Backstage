@@ -1,5 +1,14 @@
-import { leaveNowModeOf, type PerformanceCardData, toPerformanceCardProps } from "@/components/mappers";
-import { mockClock, mockConcerts, mockStageCodes, mockStages } from "@/mocks/mockData";
+import {
+  leaveNowModeOf,
+  type PerformanceCardData,
+  toPerformanceCardProps,
+} from "@/components/mappers";
+import {
+  mockClock,
+  mockConcerts,
+  mockStageCodes,
+  mockStages,
+} from "@/mocks/mockData";
 import { useSettingsStore } from "@/store";
 
 import { type LeaveNowAlertData, leaveNowAlertData } from "./useLeaveNowAlert";
@@ -10,6 +19,7 @@ const PREVIEW_CONCERT_ID = "c-wilga-i-fale";
 const PREVIEW_CARD_ID = "c-hanna-sieradz";
 const PREVIEW_CONFLICT_ID = "c-mewy-noca";
 const PREVIEW_MINUTES = 12;
+const PREVIEW_DISTANCE_M = 450;
 
 export interface AccessibilityPreview {
   readonly alert: LeaveNowAlertData | null;
@@ -27,7 +37,8 @@ export function useAccessibilityPreview(): AccessibilityPreview {
 
   const concert = mockConcerts.find((c) => c.id === PREVIEW_CONCERT_ID);
   const stage = mockStages.find((s) => s.id === concert?.stageId);
-  if (concert === undefined || stage === undefined) return { alert: null, card: null };
+  if (concert === undefined || stage === undefined)
+    return { alert: null, card: null };
   const cardConcert = mockConcerts.find((c) => c.id === PREVIEW_CARD_ID);
   const cardStage = mockStages.find((s) => s.id === cardConcert?.stageId);
   const conflict = mockConcerts.find((c) => c.id === PREVIEW_CONFLICT_ID);
@@ -35,10 +46,17 @@ export function useAccessibilityPreview(): AccessibilityPreview {
 
   return {
     alert: {
-      ...leaveNowAlertData(concert.artist, stage.name, concert.startsAt, PREVIEW_MINUTES, {
-        mode: leaveNowModeOf(alertSetting),
-        snoozeMinutes,
-      }),
+      ...leaveNowAlertData(
+        concert.artist,
+        stage.name,
+        concert.startsAt,
+        PREVIEW_MINUTES,
+        PREVIEW_DISTANCE_M,
+        {
+          mode: leaveNowModeOf(alertSetting),
+          snoozeMinutes,
+        },
+      ),
       // The preview is hidden from TalkBack and must not announce itself.
       announcement: "",
     },
@@ -49,7 +67,9 @@ export function useAccessibilityPreview(): AccessibilityPreview {
             inPlan: true,
             stageCodes: mockStageCodes,
             now: mockClock.plan,
-            ...(conflict && conflictStage ? { conflictWith: { concert: conflict, stage: conflictStage } } : null),
+            ...(conflict && conflictStage
+              ? { conflictWith: { concert: conflict, stage: conflictStage } }
+              : null),
           }),
   };
 }

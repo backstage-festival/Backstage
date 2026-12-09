@@ -1,11 +1,14 @@
 import { memo, useCallback, useState } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, size, spacing, textStyle, type TextLevel, type Theme } from "@/theme/theme";
 import type { PerformanceCardProps, StageId } from "@/types/components";
 
+import { FocusRing } from "./FocusRing";
+import { inertPressableProps, useInert } from "./inert";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { usePressScale } from "./motion";
@@ -36,11 +39,20 @@ export function stageNumber(stage: StageId): number {
   return stage === "s1" ? 1 : stage === "s2" ? 2 : 3;
 }
 
+/**
+ * Frame of a played row's stage code. H01: border (3:1) only on background /
+ * surface – on the pressed row (surfaceRaised, 2,9:1) it turns textSecondary.
+ */
+export function playedCodeBorder(colors: Pick<Theme["colors"], "textSecondary" | "border">, pressed: boolean): string {
+  return pressed ? colors.textSecondary : colors.border;
+}
+
 function StageRow({
   stage,
   stageName,
   played,
   inPlan,
+  pressed,
   theme,
   level,
 }: {
@@ -48,6 +60,8 @@ function StageRow({
   stageName: string;
   played: boolean;
   inPlan: boolean;
+  /** The row is pressed (surfaceRaised behind the code). */
+  pressed: boolean;
   theme: Theme;
   level: TextLevel;
 }) {
@@ -58,7 +72,7 @@ function StageRow({
         style={[
           styles.code,
           played
-            ? { borderColor: c.border, borderWidth: theme.borderWidth.hairline }
+            ? { borderColor: playedCodeBorder(c, pressed), borderWidth: theme.borderWidth.hairline }
             : { backgroundColor: c.laminate },
         ]}
       >
@@ -103,11 +117,14 @@ function WidePlanToggle({
   const c = theme.colors;
   const { scale, onPressIn, onPressOut } = usePressScale();
   const foreground = inPlan ? c.textOnLaminate : c.textPrimary;
+  const focus = useFocusRing();
   return (
     <Pressable
       onPress={onPress}
       onPressIn={onPressIn}
       onPressOut={onPressOut}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
@@ -127,6 +144,7 @@ function WidePlanToggle({
           {inPlan ? strings.plan.inPlan : strings.plan.addToPlan}
         </Text>
       </Animated.View>
+      <FocusRing visible={focus.focused} />
     </Pressable>
   );
 }
@@ -160,6 +178,8 @@ function PerformanceCardBase({
   const showStatus = state === "conflict" && statusLine !== undefined;
   const n = stageNumber(stage);
 
+  const focus = useFocusRing();
+  const inert = useInert();
   const handlePress = useCallback(() => onPress(id), [onPress, id]);
   const handleToggle = useCallback(() => onTogglePlan(id), [onTogglePlan, id]);
   const handlePressIn = useCallback(() => {
@@ -208,10 +228,13 @@ function PerformanceCardBase({
             onPress={handlePress}
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
+            onFocus={focus.onFocus}
+            onBlur={focus.onBlur}
             accessible
             accessibilityRole="button"
             accessibilityLabel={rowLabel}
             accessibilityHint={strings.plan.a11y.cardHint}
+            {...inertPressableProps(inert)}
           >
             <View style={styles.timeColumn}>
               <Text allowFontScaling={false} style={[textStyle("data", level), { color: artistColor }]}>
@@ -229,9 +252,11 @@ function PerformanceCardBase({
               >
                 {artist}
               </Text>
-              <StageRow stage={stage} stageName={stageName} played={played} inPlan={inPlan} theme={theme} level={level} />
+              <StageRow stage={stage} stageName={stageName} played={played} inPlan={inPlan} pressed={pressed} theme={theme} level={level} />
               {statusTag}
             </View>
+            {/* Row in a list: outside left / right, inside top / bottom (next row, separator). */}
+            <FocusRing visible={focus.focused} radius={0} placement="list" />
           </Pressable>
           {played || !showPlanToggle ? null : (
             <IconButton
@@ -252,19 +277,28 @@ function PerformanceCardBase({
             onPress={handlePress}
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
+            onFocus={focus.onFocus}
+            onBlur={focus.onBlur}
             accessible
             accessibilityRole="button"
             accessibilityLabel={rowLabel}
             accessibilityHint={strings.plan.a11y.cardHint}
+            {...inertPressableProps(inert)}
           >
             <Text allowFontScaling={false} style={[textStyle("data", level), { color: artistColor }]}>
               {strings.plan.timeRange(start, end)}
             </Text>
-            <Text allowFontScaling={false} numberOfLines={2} style={[textStyle("cardName", level), { color: artistColor }]}>
+            {/* 150 %: two lines (C01); 200 %: the row grows with the name, nothing is cut (E04-Plan-200). */}
+            <Text
+              allowFontScaling={false}
+              {...(level === 1 ? { numberOfLines: 2 } : null)}
+              style={[textStyle("cardName", level), { color: artistColor }]}
+            >
               {artist}
             </Text>
-            <StageRow stage={stage} stageName={stageName} played={played} inPlan={inPlan} theme={theme} level={level} />
+            <StageRow stage={stage} stageName={stageName} played={played} inPlan={inPlan} pressed={pressed} theme={theme} level={level} />
             {statusTag}
+            <FocusRing visible={focus.focused} radius={0} placement="list" />
           </Pressable>
           {played || !showPlanToggle ? null : (
             <WidePlanToggle

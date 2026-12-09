@@ -22,6 +22,7 @@ export function ConfirmDialog({
   body,
   cancelLabel,
   confirmLabel,
+  confirmAccessibilityLabel,
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
@@ -65,7 +66,15 @@ export function ConfirmDialog({
               width="fill"
               onPress={onCancel}
             />
-            <Button label={confirmLabel} variant="destructive" surface="dark" disabled={false} width="fill" onPress={onConfirm} />
+            <Button
+              label={confirmLabel}
+              {...(confirmAccessibilityLabel ? { accessibilityLabel: confirmAccessibilityLabel } : null)}
+              variant="destructive"
+              surface="dark"
+              disabled={false}
+              width="fill"
+              onPress={onConfirm}
+            />
           </View>
         </View>
       </View>

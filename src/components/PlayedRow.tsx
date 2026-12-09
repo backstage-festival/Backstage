@@ -1,10 +1,12 @@
 import { memo } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { size, spacing, textStyle } from "@/theme/theme";
 
+import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
 
 /** L-Listy: „Zagrane · 3” collapsed into one 49 dp row (48 + 1 dp separator). */
@@ -20,9 +22,12 @@ function PlayedRowBase({ count, expanded, onPress }: PlayedRowProps) {
   const { theme, level } = useTheme();
   const c = theme.colors;
   const label = strings.planScreen.played(count);
+  const focus = useFocusRing();
   return (
     <Pressable
       onPress={onPress}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={expanded ? strings.planScreen.a11y.playedHideHint : strings.planScreen.a11y.playedHint}
@@ -45,6 +50,7 @@ function PlayedRowBase({ count, expanded, onPress }: PlayedRowProps) {
         size={size.iconSmall}
         color={c.textSecondary}
       />
+      <FocusRing visible={focus.focused} radius={0} placement="list" />
     </Pressable>
   );
 }

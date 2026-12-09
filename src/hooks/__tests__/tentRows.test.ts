@@ -1,11 +1,11 @@
 import type { SavedPlace } from "@/domain/entities/SavedPlace";
-import { mockBearing } from "@/mocks/bearing";
 
 import {
   ANNOUNCE_INTERVAL_MS,
   type Announcement,
   angleDifference,
   arrowAngle,
+  bearingBetween,
   buildTentRows,
   compassA11yLabel,
   compassStateOf,
@@ -13,9 +13,10 @@ import {
   formatDistance,
   nextPlace,
   placeDescription,
+  POSITION_WAIT_MS,
+  positionWaitStatus,
   relativeAngle,
   savedWhen,
-  shortestRotation,
   shouldAnnounce,
   spokenDistance,
   toSavedPlaceItemProps,
@@ -68,44 +69,117 @@ describe("compass angles", () => {
     expect(relativeAngle(350, 10)).toBe(340);
   });
 
-  it("shortestRotation turns the short way and keeps an unbounded value", () => {
-    expect(shortestRotation(350, 10)).toBe(370);
-    expect(shortestRotation(10, 350)).toBe(-10);
-    expect(shortestRotation(720, 90)).toBe(810);
-    expect(shortestRotation(0, 180)).toBe(180);
-  });
-
   it("arrowAngle uses the injected bearing and is 0 without a heading", () => {
     const north = { latitude: 54.37, longitude: 18.6472 };
-    expect(arrowAngle(mockBearing, here, north, 0)).toBeCloseTo(0, 5);
+    expect(arrowAngle(bearingBetween, here, north, 0)).toBeCloseTo(0, 5);
     expect(arrowAngle(() => 90, here, north, 45)).toBe(45);
     expect(arrowAngle(() => 90, here, north, null)).toBe(0);
     expect(arrowAngle(() => 90, null, north, 10)).toBe(0);
   });
 
-  it("mockBearing points east for a place to the east", () => {
-    expect(mockBearing(here, { latitude: 54.3618, longitude: 18.66 })).toBeCloseTo(90, 0);
+  it("bearingBetween points east for a place to the east, in whole degrees", () => {
+    expect(bearingBetween(here, { latitude: 54.3618, longitude: 18.66 })).toBe(90);
   });
 });
 
 describe("compassStateOf", () => {
-  it("is near below 20 m, whatever the heading", () => {
-    expect(compassStateOf({ distanceM: 19, heading: null, headingTimedOut: true })).toBe("near");
+  const input = (p: Partial<Parameters<typeof compassStateOf>[0]> = {}) => ({
+    distanceM: 200,
+    heading: 10,
+    headingTimedOut: false,
+    positionTimedOut: false,
+    ...p,
   });
 
-  it("calibrates while waiting for the first heading or position", () => {
-    expect(compassStateOf({ distanceM: 200, heading: null, headingTimedOut: false })).toBe("calibrating");
-    expect(compassStateOf({ distanceM: null, heading: 10, headingTimedOut: false })).toBe("calibrating");
+  it("is near below 20 m, whatever the heading", () => {
+    expect(compassStateOf(input({ distanceM: 19, heading: null, headingTimedOut: true }))).toBe("near");
+  });
+
+  it("calibrates while waiting for the first heading", () => {
+    expect(compassStateOf(input({ heading: null }))).toBe("calibrating");
+  });
+
+  it("is locating without a GPS fix, before the compass state", () => {
+    expect(compassStateOf(input({ distanceM: null }))).toBe("locating");
+    expect(compassStateOf(input({ distanceM: null, heading: null, headingTimedOut: true }))).toBe("locating");
+  });
+
+  it("is noFix once the GPS wait timed out", () => {
+    expect(compassStateOf(input({ distanceM: null, positionTimedOut: true }))).toBe("noFix");
   });
 
   it("is noHeading when no heading arrived in time", () => {
-    expect(compassStateOf({ distanceM: 200, heading: null, headingTimedOut: true })).toBe("noHeading");
+    expect(compassStateOf(input({ heading: null, headingTimedOut: true }))).toBe("noHeading");
   });
 
   it("guides with a position and a heading", () => {
-    expect(compassStateOf({ distanceM: 20, heading: 10, headingTimedOut: false })).toBe("guiding");
+    expect(compassStateOf(input({ distanceM: 20 }))).toBe("guiding");
   });
 });
+
+describe("positionWaitStatus (07b GPS wait)", () => {
+  const T0 = new Date("2027-07-02T21:00:00Z").getTime();
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(T0);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  /** What usePosition keeps: when the wait started, and whether a fix came. */
+  let sinceMs: number | null;
+  let hasPosition: boolean;
+  const status = () => positionWaitStatus({ hasPosition, sinceMs, nowMs: Date.now() });
+  const grant = () => {
+    sinceMs = Date.now();
+  };
+  const retry = () => {
+    sinceMs = null;
+    grant();
+  };
+
+  beforeEach(() => {
+    sinceMs = null;
+    hasPosition = false;
+  });
+
+  it("is locating before the permission is granted, however long it takes", () => {
+    jest.advanceTimersByTime(POSITION_WAIT_MS * 2);
+    expect(status()).toBe("locating");
+  });
+
+  it("is locating before 30 s and timed out from 30 s on", () => {
+    grant();
+    jest.advanceTimersByTime(POSITION_WAIT_MS - 1);
+    expect(status()).toBe("locating");
+    jest.advanceTimersByTime(1);
+    expect(status()).toBe("timedOut");
+  });
+
+  it("is ready when a fix comes after the time-out", () => {
+    grant();
+    jest.advanceTimersByTime(POSITION_WAIT_MS + 5000);
+    expect(status()).toBe("timedOut");
+    hasPosition = true;
+    expect(status()).toBe("ready");
+  });
+
+  it("starts a new wait on retry", () => {
+    grant();
+    jest.advanceTimersByTime(POSITION_WAIT_MS);
+    expect(status()).toBe("timedOut");
+    retry();
+    expect(status()).toBe("locating");
+    jest.advanceTimersByTime(POSITION_WAIT_MS - 1);
+    expect(status()).toBe("locating");
+    jest.advanceTimersByTime(1);
+    expect(status()).toBe("timedOut");
+  });
+});
+
 
 describe("TalkBack labels (C06)", () => {
   it("names the turn in degrees, rounded to 10°", () => {
@@ -118,6 +192,10 @@ describe("TalkBack labels (C06)", () => {
 
   it("builds the compass label for each state", () => {
     expect(compassA11yLabel("guiding", "Namiot", 243, 40)).toBe("Namiot: 240 metrów, skręć w prawo o 40 stopni");
+    expect(compassA11yLabel("locating", "Namiot", null, 0)).toBe("Szukam pozycji GPS. Na otwartej przestrzeni pójdzie szybciej.");
+    expect(compassA11yLabel("noFix", "Namiot", null, 0)).toBe(
+      "Brak sygnału GPS. Nie widzę twojej pozycji. Wyjdź spod dachu i spróbuj ponownie.",
+    );
     expect(compassA11yLabel("guiding", "Namiot", 243, 0)).toBe("Namiot: 240 metrów, prosto");
     expect(compassA11yLabel("near", "Namiot", 12.4, 0)).toBe("Jesteś blisko, 12 metrów. Rozglądaj się.");
     expect(compassA11yLabel("calibrating", "Namiot", 243, 0)).toBe("Kalibracja kompasu. Zakreśl telefonem ósemkę.");
@@ -146,6 +224,20 @@ describe("shouldAnnounce (C06 throttle)", () => {
     hasDistance = true,
     label = "x",
   ): Announcement => ({ label, state, angle, hasDistance, atMs: Date.now() });
+
+  it("announces locating → noFix at once, within 10 s and without a turn", () => {
+    const previous = announcedNow("locating", 0, false);
+    jest.advanceTimersByTime(1000);
+
+    expect(shouldAnnounce(previous, { state: "noFix", angle: 0, hasDistance: false }, Date.now())).toBe(true);
+  });
+
+  it("stays quiet while locating goes on (no new state, no fix)", () => {
+    const previous = announcedNow("locating", 0, false);
+    jest.advanceTimersByTime(ANNOUNCE_INTERVAL_MS - 1);
+
+    expect(shouldAnnounce(previous, { state: "locating", angle: 0, hasDistance: false }, Date.now())).toBe(false);
+  });
 
   it("announces the first label", () => {
     expect(shouldAnnounce(null, { state: "guiding", angle: 0, hasDistance: true }, Date.now())).toBe(true);
@@ -242,10 +334,10 @@ describe("toSavedPlaceItemProps", () => {
 });
 
 describe("buildTentRows / nextPlace", () => {
-  it("lists every place except the tent pass under „Inne miejsca”", () => {
+  it("lists every place except the tent pass („Inne miejsca” is in the list header)", () => {
     const rows = buildTentRows([place("t", "tent"), place("a", "other")], "t", null, new Set());
 
-    expect(rows.map((row) => row.key)).toEqual(["header-other", "a"]);
+    expect(rows.map((row) => row.key)).toEqual(["a"]);
   });
 
   it("has no rows when only the tent is saved", () => {

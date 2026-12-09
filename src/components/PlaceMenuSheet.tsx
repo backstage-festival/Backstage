@@ -138,7 +138,15 @@ export function PlaceMenuSheet({ visible, label, startRenaming, onRename, onDele
             ) : (
               <View style={styles.actions}>
                 <Button label={t.menu.rename} variant="secondary" surface="dark" disabled={false} width="fill" onPress={startRename} />
-                <Button label={t.menu.delete} variant="destructive" surface="dark" disabled={false} width="fill" onPress={onDelete} />
+                <Button
+                  label={t.menu.delete}
+                  accessibilityLabel={t.a11y.deletePlace(label)}
+                  variant="destructive"
+                  surface="dark"
+                  disabled={false}
+                  width="fill"
+                  onPress={onDelete}
+                />
               </View>
             )}
             <Button label={t.menu.cancel} variant="ghost" surface="dark" disabled={false} width="fill" onPress={onClose} />

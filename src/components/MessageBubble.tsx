@@ -1,6 +1,8 @@
 import { memo, useEffect, useRef } from "react";
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
+import { useFocusRing } from "@/hooks/useFocusRing";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import {
@@ -16,8 +18,9 @@ import {
 } from "@/theme/theme";
 import type { IconName, MessageBubbleProps, MessageStatus } from "@/types/components";
 
+import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
-import { useReduceMotion, usePressScale } from "./motion";
+import { useReduceMotion, usePressScale, useSpin } from "./motion";
 import { StatusTag } from "./StatusTag";
 
 /** C04: bubble max width 280, padding 10 / 12 (border eats into it), header gap 6, status icon 14. */
@@ -67,12 +70,15 @@ function spokenStatus(status: MessageStatus, time: string, label: string): strin
 /** Small secondary button in the bubble: min. 48 high, textStyle.buttonSmall. */
 function BubbleAction({
   label,
+  accessibilityLabel,
   hint,
   onPress,
   theme,
   level,
 }: {
   label: string;
+  /** Destructive „Usuń”: verb + object (C09). Default: label. */
+  accessibilityLabel?: string;
   hint: string;
   onPress: () => void;
   theme: Theme;
@@ -80,32 +86,38 @@ function BubbleAction({
 }) {
   const c = theme.colors;
   const { scale, onPressIn, onPressOut } = usePressScale();
+  const focus = useFocusRing();
   return (
     <Pressable
       onPress={onPress}
       onPressIn={onPressIn}
       onPressOut={onPressOut}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={hint}
     >
       {({ pressed }) => (
-        <Animated.View
-          style={[
-            styles.action,
-            {
-              minHeight: size.buttonSmall[level],
-              borderColor: c.textPrimary,
-              borderWidth: theme.borderWidth.control,
-              backgroundColor: pressed ? c.surfaceRaised : "transparent",
-              transform: [{ scale }],
-            },
-          ]}
-        >
-          <Text allowFontScaling={false} style={[textStyle("buttonSmall", level), { color: c.textPrimary }]}>
-            {label}
-          </Text>
-        </Animated.View>
+        <>
+          <Animated.View
+            style={[
+              styles.action,
+              {
+                minHeight: size.buttonSmall[level],
+                borderColor: c.textPrimary,
+                borderWidth: theme.borderWidth.control,
+                backgroundColor: pressed ? c.surfaceRaised : "transparent",
+                transform: [{ scale }],
+              },
+            ]}
+          >
+            <Text allowFontScaling={false} style={[textStyle("buttonSmall", level), { color: c.textPrimary }]}>
+              {label}
+            </Text>
+          </Animated.View>
+          <FocusRing visible={focus.focused} />
+        </>
       )}
     </Pressable>
   );
@@ -144,7 +156,8 @@ function useStatusChange(status: MessageStatus | undefined, reduceMotion: boolea
 
 /**
  * C04 · MessageBubble. Status is always icon + word under the bubble, never
- * colour alone; the queue is a dashed frame like offline.
+ * colour alone; the queue is a dashed frame like offline. Motion (board A):
+ * only the status label animates on change; the sync icon spins while sending.
  */
 function MessageBubbleBase({
   id,
@@ -162,11 +175,14 @@ function MessageBubbleBase({
 }: MessageBubbleProps) {
   const { theme, level } = useTheme();
   const c = theme.colors;
+  const cancelFocus = useFocusRing();
   const reduceMotion = useReduceMotion();
   const statusAnimation = useStatusChange(status, reduceMotion);
 
   const own = author === "me";
   const effectiveStatus: MessageStatus | undefined = own ? (status ?? "sent") : undefined;
+  // Board A: the sync icon of „Wysyłanie…” turns (motion.syncSpin); still under reduced motion.
+  const spin = useSpin(effectiveStatus === "sending", !reduceMotion);
 
   // Bubble look per author / status.
   let background = c.surfaceRaised;
@@ -197,7 +213,7 @@ function MessageBubbleBase({
 
   return (
     <View testID={testID} style={[styles.container, own ? styles.own : styles.crew]}>
-      <View accessible accessibilityLabel={a11yLabel} style={[styles.group, own ? styles.own : styles.crew]}>
+      <View {...A11Y_GROUP} accessibilityLabel={a11yLabel} style={[styles.group, own ? styles.own : styles.crew]}>
         {!own && senderName ? (
           <Text allowFontScaling={false} style={[textStyle("label", level), { color: c.textSecondary }]}>
             {senderName}
@@ -233,7 +249,13 @@ function MessageBubbleBase({
               <StatusTag label={label} tone="error" icon="close" fill="outline" />
             ) : (
               <>
-                <Icon name={STATUS_ICON_NAME[effectiveStatus]} size={STATUS_ICON} color={c.textOffline} />
+                {effectiveStatus === "sending" ? (
+                  <Animated.View style={{ transform: [{ rotate: spin }] }}>
+                    <Icon name={STATUS_ICON_NAME.sending} size={STATUS_ICON} color={c.textOffline} />
+                  </Animated.View>
+                ) : (
+                  <Icon name={STATUS_ICON_NAME[effectiveStatus]} size={STATUS_ICON} color={c.textOffline} />
+                )}
                 <Text allowFontScaling={false} style={[textStyle("label", level), { color: c.textOffline }]}>
                   {label}
                 </Text>
@@ -246,6 +268,8 @@ function MessageBubbleBase({
       {effectiveStatus === "queued" && onCancel ? (
         <Pressable
           onPress={() => onCancel(id)}
+          onFocus={cancelFocus.onFocus}
+          onBlur={cancelFocus.onBlur}
           hitSlop={hitSlopFor(size.touchMin, linkHeight)}
           accessibilityRole="button"
           accessibilityLabel={strings.message.cancelSending}
@@ -258,6 +282,7 @@ function MessageBubbleBase({
           >
             {strings.message.cancelSending}
           </Text>
+          <FocusRing visible={cancelFocus.focused} />
         </Pressable>
       ) : null}
 
@@ -284,6 +309,7 @@ function MessageBubbleBase({
           {onDelete ? (
             <BubbleAction
               label={strings.message.delete}
+              accessibilityLabel={strings.message.a11y.deleteLabel}
               hint={strings.message.a11y.deleteHint}
               onPress={() => onDelete(id)}
               theme={theme}

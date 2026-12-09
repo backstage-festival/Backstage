@@ -2,7 +2,6 @@ import { Link, router } from "expo-router";
 import { memo, useCallback, useMemo, useState } from "react";
 import {
   FlatList,
-  type LayoutChangeEvent,
   type ListRenderItem,
   Pressable,
   type StyleProp,
@@ -14,6 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { EmptyState } from "@/components/EmptyState";
+import { FocusRing } from "@/components/FocusRing";
 import { LeaveNowAlert } from "@/components/LeaveNowAlert";
 import type { NowPassData } from "@/components/mappers";
 import { NowPass } from "@/components/NowPass";
@@ -21,17 +21,21 @@ import { PerformanceCard } from "@/components/PerformanceCard";
 import { PlanNoteRow } from "@/components/PlanNoteRow";
 import { PlayedRow } from "@/components/PlayedRow";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { ScreenState } from "@/components/ScreenState";
+import { ScreenState, type ScreenStateKind } from "@/components/ScreenState";
 import { SectionHeader } from "@/components/SectionHeader";
 import { SegmentedControl } from "@/components/SegmentedControl";
+import { DEMO_SWITCHES_ENABLED, failNextWrite } from "@/di/devSwitches";
+import { fromLayouts } from "@/hooks/fixedRowLayout";
 import { type PlanFilters, type PlanNote, type PlanRow, type PlanScope, planRowHeight, rowLayouts } from "@/hooks/planRows";
+import { useFixedRowLayout } from "@/hooks/useFixedRowLayout";
+import { useFocusRing } from "@/hooks/useFocusRing";
+import { useScrollTopOnLevelChange } from "@/hooks/useScrollTopOnLevelChange";
 import type { LeaveNowAlertData } from "@/hooks/useLeaveNowAlert";
 import { type PlanScreen as PlanScreenData, usePlanScreen } from "@/hooks/usePlanScreen";
-import { failNextWrite, getMockPosition, setMockPosition } from "@/mocks/mockStoreDeps";
 import { settingsStore } from "@/store";
 import { strings } from "@/strings";
-import { useTheme } from "@/theme/ThemeProvider";
 import { hitSlopFor, size, spacing, textStyle } from "@/theme/theme";
+import { useTheme } from "@/theme/ThemeProvider";
 import type { SegmentedOption, StageId } from "@/types/components";
 
 const INITIAL_FILTERS: PlanFilters = { day: null, scope: "all", stages: [] };
@@ -40,6 +44,9 @@ const SCOPE_OPTIONS: readonly SegmentedOption<PlanScope>[] = [
   { value: "all", label: strings.planScreen.scopeAll },
   { value: "mine", label: strings.planScreen.scopeMine },
 ];
+
+/** contentContainerStyle paddingTop – the list offsets start below it. */
+const LIST_PADDING_TOP = spacing.screen;
 
 const keyOf = (row: PlanRow): string => row.key;
 
@@ -79,7 +86,10 @@ interface PlanHeaderProps {
 const PlanHeader = memo(function PlanHeader(props: PlanHeaderProps) {
   const { theme, level } = useTheme();
   const c = theme.colors;
-  const dayValue = useMemo(() => (props.day === null ? [] : [props.day]), [props.day]);
+  const dayValue = useMemo(
+    () => (props.day === null ? [] : [props.day]),
+    [props.day],
+  );
   const scopeValue = useMemo(() => [props.scope], [props.scope]);
 
   return (
@@ -88,13 +98,21 @@ const PlanHeader = memo(function PlanHeader(props: PlanHeaderProps) {
         title={strings.planScreen.title}
         compact={props.alert !== null}
         accessory={
-          <Text allowFontScaling={false} style={[textStyle("eyebrow", level), { color: c.textSecondary }]}>
+          <Text
+            allowFontScaling={false}
+            style={[textStyle("eyebrow", level), { color: c.textSecondary }]}
+          >
             {props.eyebrow}
           </Text>
         }
       />
       {props.alert ? (
-        <LeaveNowAlert {...props.alert} onGuide={goToMap} onSnooze={notYet} onMute={muteAlerts} />
+        <LeaveNowAlert
+          {...props.alert}
+          onGuide={goToMap}
+          onSnooze={notYet}
+          onMute={muteAlerts}
+        />
       ) : null}
       <SegmentedControl
         groupLabel={strings.planScreen.dayGroup}
@@ -168,24 +186,45 @@ const NoteItem = memo(function NoteItem({
   );
 });
 
-function PlanEmpty({ plan, onShowAll }: { plan: PlanScreenData; onShowAll: () => void }) {
+function PlanEmpty({
+  plan,
+  onShowAll,
+}: {
+  plan: PlanScreenData;
+  onShowAll: () => void;
+}) {
   const { theme, level } = useTheme();
   if (plan.empty === "noPlan") {
     return (
       <View style={styles.empty}>
         <EmptyState
           kind="noPlan"
-          eyebrow={strings.planScreen.empty.noPlanEyebrow(plan.day === null ? "" : (plan.dayOptions.find((d) => d.value === plan.day)?.label ?? ""))}
+          eyebrow={strings.planScreen.empty.noPlanEyebrow(
+            plan.day === null
+              ? ""
+              : (plan.dayOptions.find((d) => d.value === plan.day)?.label ??
+                  ""),
+          )}
           title={strings.planScreen.empty.noPlanTitle}
           body={strings.planScreen.empty.noPlanBody}
-          primary={{ label: strings.planScreen.empty.showAll(plan.dayCount), onPress: onShowAll }}
+          primary={{
+            label: strings.planScreen.empty.showAll(plan.dayCount),
+            onPress: onShowAll,
+          }}
         />
       </View>
     );
   }
   if (plan.empty === "noConcerts") {
     return (
-      <Text allowFontScaling={false} style={[textStyle("bodyM", level), styles.empty, { color: theme.colors.textSecondary }]}>
+      <Text
+        allowFontScaling={false}
+        style={[
+          textStyle("bodyM", level),
+          styles.empty,
+          { color: theme.colors.textSecondary },
+        ]}
+      >
         {strings.planScreen.noStageConcerts}
       </Text>
     );
@@ -196,7 +235,10 @@ function PlanEmpty({ plan, onShowAll }: { plan: PlanScreenData; onShowAll: () =>
 /** TEMP: entry points kept until their screens get real ones (Marceli, H05). */
 function TempLinks() {
   const { theme, level } = useTheme();
-  const linkText = [textStyle("label", level), { color: theme.colors.textSecondary }];
+  const linkText = [
+    textStyle("label", level),
+    { color: theme.colors.textSecondary },
+  ];
   return (
     <View style={styles.links}>
       <Link href="/prepare">
@@ -219,59 +261,34 @@ function TempLinks() {
           {strings.planScreen.login}
         </Text>
       </Link>
-      {__DEV__ ? <DevPositionSwitch style={linkText} /> : null}
-      {__DEV__ ? <DevFailNextWrite style={linkText} /> : null}
+      {DEMO_SWITCHES_ENABLED ? <DevFailNextWrite style={linkText} /> : null}
     </View>
   );
 }
 
 /**
- * TEMP (#32): stage the dev switch puts the mock phone next to (S05 check-in demo).
- * S2, not S1: in mockData the gate is ~19 m from S1, so S1 is in check-in range at the gate anyway.
- */
-const DEV_STAGE_ID = "s2";
-const DEV_STAGE_NUMBER = 2;
-
-/** TEMP (#32), dev builds only: moves the mock GPS between the gate and S2. */
-function DevPositionSwitch({ style }: { style: StyleProp<TextStyle> }) {
-  const { level } = useTheme();
-  const [atStage, setAtStage] = useState(() => getMockPosition() !== "gate");
-  const toggle = useCallback(() => {
-    const toStage = getMockPosition() === "gate";
-    setMockPosition(toStage ? { stageId: DEV_STAGE_ID } : "gate");
-    setAtStage(toStage);
-  }, []);
-  const where = atStage ? strings.planScreen.devPositionStage(DEV_STAGE_NUMBER) : strings.planScreen.devPositionGate;
-  return (
-    <Pressable
-      onPress={toggle}
-      accessibilityRole="button"
-      accessibilityHint={strings.planScreen.devPositionHint}
-      hitSlop={hitSlopFor(size.touchMin, Number(textStyle("label", level).lineHeight))}
-    >
-      <Text allowFontScaling={false} style={style}>
-        {strings.planScreen.devPosition(where)}
-      </Text>
-    </Pressable>
-  );
-}
-
-/**
- * TEMP (#32), dev builds only: the next mocked write (check-in, „Dodaj do
- * planu”, …) fails once – shows the optimistic rollback on a phone.
+ * Demo switch (dev builds and the demo APK): the next write (check-in,
+ * „Dodaj do planu”, …) fails once – shows the optimistic rollback on a phone.
  */
 function DevFailNextWrite({ style }: { style: StyleProp<TextStyle> }) {
   const { level } = useTheme();
+  const focus = useFocusRing();
   return (
     <Pressable
       onPress={failNextWrite}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       accessibilityRole="button"
       accessibilityHint={strings.planScreen.devFailNextWriteHint}
-      hitSlop={hitSlopFor(size.touchMin, Number(textStyle("label", level).lineHeight))}
+      hitSlop={hitSlopFor(
+        size.touchMin,
+        Number(textStyle("label", level).lineHeight),
+      )}
     >
       <Text allowFontScaling={false} style={style}>
         {strings.planScreen.devFailNextWrite}
       </Text>
+      <FocusRing visible={focus.focused} />
     </Pressable>
   );
 }
@@ -280,12 +297,43 @@ function DevFailNextWrite({ style }: { style: StyleProp<TextStyle> }) {
 /* Screen                                                               */
 /* ------------------------------------------------------------------ */
 
+/** X-Stan for S04 without a line-up on screen: skeleton, read error („Ponów”) or no line-up („Przygotuj się”). */
+function planStateFor(plan: PlanScreenData): ScreenStateKind {
+  const e = strings.planScreen.empty;
+  switch (plan.status) {
+    case "loadError":
+      return {
+        kind: "message",
+        empty: {
+          kind: "loadError",
+          eyebrow: strings.screen.loadErrorEyebrow,
+          title: e.loadErrorTitle,
+          body: e.loadErrorBody,
+          primary: { label: e.retry, onPress: plan.reload, prominent: true },
+        },
+      };
+    case "noLineup":
+      return {
+        kind: "message",
+        empty: {
+          kind: "noData",
+          eyebrow: e.noLineupEyebrow,
+          title: e.noLineupTitle,
+          body: e.noLineupBody,
+          primary: { label: strings.planScreen.prepare, onPress: goToPrepare },
+        },
+      };
+    case "loading":
+    case "ready":
+      return { kind: "loading" };
+  }
+}
+
 /** S04 · Plan – line-up of the day with „Mój plan”, TERAZ pass and the leave-now slot. */
 export default function PlanScreen() {
-  const { theme, level } = useTheme();
+  const { theme } = useTheme();
   const [filters, setFilters] = useState<PlanFilters>(INITIAL_FILTERS);
   const [playedExpanded, setPlayedExpanded] = useState(false);
-  const [headerHeight, setHeaderHeight] = useState(0);
   const plan = usePlanScreen(filters, playedExpanded);
   const { togglePlan, openConcert, addAnyway, dismissNote } = plan;
 
@@ -302,9 +350,6 @@ export default function PlanScreen() {
     setFilters((current) => ({ ...current, scope: "all", stages: [] }));
   }, []);
   const togglePlayed = useCallback(() => setPlayedExpanded((value) => !value), []);
-  const onHeaderLayout = useCallback((event: LayoutChangeEvent) => {
-    setHeaderHeight(event.nativeEvent.layout.height);
-  }, []);
 
   const renderItem = useCallback<ListRenderItem<PlanRow>>(
     ({ item }) => {
@@ -312,28 +357,39 @@ export default function PlanScreen() {
         case "header":
           return <SectionHeader label={item.label} />;
         case "perf":
-          return <PerformanceCard {...item.card} onPress={openConcert} onTogglePlan={togglePlan} />;
+          return (
+            <PerformanceCard
+              {...item.card}
+              onPress={openConcert}
+              onTogglePlan={togglePlan}
+            />
+          );
         case "played":
-          return <PlayedRow count={item.count} expanded={item.expanded} onPress={togglePlayed} />;
+          return (
+            <PlayedRow
+              count={item.count}
+              expanded={item.expanded}
+              onPress={togglePlayed}
+            />
+          );
         case "note":
-          return <NoteItem note={item.note} onAddAnyway={addAnyway} onDismiss={dismissNote} />;
+          return (
+            <NoteItem
+              note={item.note}
+              onAddAnyway={addAnyway}
+              onDismiss={dismissNote}
+            />
+          );
       }
     },
     [openConcert, togglePlan, togglePlayed, addAnyway, dismissNote],
   );
 
   // L-Listy: fixed heights at 100 % text only; at 150 / 200 % rows wrap.
-  const layouts = useMemo(() => rowLayouts(plan.rows, planRowHeight), [plan.rows]);
-  const getItemLayout = useMemo(
-    () =>
-      level === 0
-        ? (_: ArrayLike<PlanRow> | null | undefined, index: number) => {
-            const layout = layouts[index];
-            return { index, length: layout?.length ?? 0, offset: headerHeight + (layout?.offset ?? 0) };
-          }
-        : undefined,
-    [level, layouts, headerHeight],
-  );
+  const rowAt = useMemo(() => fromLayouts(rowLayouts(plan.rows, planRowHeight)), [plan.rows]);
+  const { onHeaderLayout, getItemLayout } = useFixedRowLayout<PlanRow>(rowAt, LIST_PADDING_TOP);
+  // Text level changed (S10) → back to the top. The TERAZ pass is in the list header, so it is there too.
+  const listRef = useScrollTopOnLevelChange<FlatList<PlanRow>>();
 
   const background = { backgroundColor: theme.colors.background };
 
@@ -342,20 +398,7 @@ export default function PlanScreen() {
       <SafeAreaView edges={["top"]} style={[styles.screen, background]}>
         <ScreenState
           title={strings.planScreen.title}
-          state={
-            plan.status === "loading"
-              ? { kind: "loading" }
-              : {
-                  kind: "message",
-                  empty: {
-                    kind: "noData",
-                    eyebrow: strings.planScreen.empty.noLineupEyebrow,
-                    title: strings.planScreen.empty.noLineupTitle,
-                    body: strings.planScreen.empty.noLineupBody,
-                    primary: { label: strings.planScreen.prepare, onPress: goToPrepare },
-                  },
-                }
-          }
+          state={planStateFor(plan)}
         />
       </SafeAreaView>
     );
@@ -364,6 +407,7 @@ export default function PlanScreen() {
   return (
     <SafeAreaView edges={["top"]} style={[styles.screen, background]}>
       <FlatList
+        ref={listRef}
         data={plan.rows}
         keyExtractor={keyOf}
         renderItem={renderItem}
@@ -400,10 +444,19 @@ export default function PlanScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: spacing.screen, paddingTop: spacing.screen, paddingBottom: spacing.section },
+  content: { paddingHorizontal: spacing.screen, paddingTop: LIST_PADDING_TOP, paddingBottom: spacing.section },
   header: { gap: spacing.s4 },
-  filters: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.s2 },
+  filters: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.s2,
+  },
   filtersWide: { flexDirection: "column", alignItems: "stretch" },
   empty: { paddingTop: spacing.section },
-  links: { gap: spacing.s3, alignItems: "flex-start", paddingTop: spacing.section },
+  links: {
+    gap: spacing.s3,
+    alignItems: "flex-start",
+    paddingTop: spacing.section,
+  },
 });

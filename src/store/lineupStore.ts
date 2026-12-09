@@ -12,7 +12,6 @@ export interface Lineup {
 }
 
 export interface LineupStoreDeps {
-  // TODO(#22/#32): provided by DI (read use case for the event package)
   readonly loadLineup: (eventId: string) => Promise<Lineup>;
 }
 

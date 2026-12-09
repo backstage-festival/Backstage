@@ -1,18 +1,17 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 
-import { formatTime } from "@/components/mappers";
 import {
   connectionStore,
+  selectDoneCount,
   selectHasLineup,
   selectQueuedCount,
-  toConnectionBarState,
   useConnectionStore,
+  useDataPackStore,
   useLineupStore,
   useMessageStore,
 } from "@/store";
-import { strings } from "@/strings";
-import type { ConnectionBarProps } from "@/types/components";
 
+import { type ConnectionBarData, toConnectionBarProps } from "./connectionBarView";
 import { useSession } from "./useSession";
 
 /**
@@ -36,22 +35,33 @@ export function useLineupLoader(): void {
   }, [load, eventId]);
 }
 
-/** C03 props for the bar above the tab bar. */
-export function useConnectionBar(): Omit<ConnectionBarProps, "testID"> {
+/**
+ * C03 props for the bar above the tab bar (and at the bottom of the S02 modal).
+ * The dataset download lives in dataPackStore, so the bar keeps showing it
+ * after the modal closes.
+ */
+export function useConnectionBar(): ConnectionBarData {
   const online = useConnectionStore((state) => state.online);
-  const syncing = useMessageStore((state) => state.syncing);
+  const messagesSyncing = useMessageStore((state) => state.syncing);
   // Queued + stale; the count does not depend on the clock, so no `now` tick here.
   const queued = useMessageStore((state) => selectQueuedCount(state));
   const hasData = useLineupStore(selectHasLineup);
   const downloadedAt = useLineupStore((state) => state.event?.downloadedAt ?? null);
+  // Primitives, not selectSyncProgress (a new object per call would loop in Zustand 5).
+  const downloading = useDataPackStore((state) => state.phase === "downloading");
+  const datasetsDone = useDataPackStore(selectDoneCount);
+  const datasetsTotal = useDataPackStore((state) => state.datasets.length);
 
-  const state = toConnectionBarState({ online, syncing, hasData });
-  const time = downloadedAt === null ? null : formatTime(downloadedAt);
-
-  let detail: string;
-  if (state === "noData" || time === null) detail = strings.connection.noData;
-  else if (state === "offline") detail = strings.connection.dataFrom(time);
-  else detail = strings.connection.syncedAt(time);
-
-  return { state, detail, queued };
+  return useMemo(
+    () =>
+      toConnectionBarProps({
+        online,
+        messagesSyncing,
+        queued,
+        hasData,
+        downloadedAt,
+        datasetProgress: downloading ? { done: datasetsDone, total: datasetsTotal } : null,
+      }),
+    [online, messagesSyncing, queued, hasData, downloadedAt, downloading, datasetsDone, datasetsTotal],
+  );
 }

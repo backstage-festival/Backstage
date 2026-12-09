@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 
+import { A11Y_GROUP } from "./a11yGroup";
 import { strings } from "@/strings";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, spacing, textStyle } from "@/theme/theme";
@@ -22,7 +23,7 @@ export function CrewCode({ code, onShare }: CrewCodeProps) {
   return (
     <View style={[styles.card, { backgroundColor: c.laminate }]}>
       <View style={[styles.slot, { backgroundColor: c.textOnLaminate }]} />
-      <View style={styles.text} accessible accessibilityLabel={strings.crewScreen.a11y.code(code)}>
+      <View style={styles.text} {...A11Y_GROUP} accessibilityLabel={strings.crewScreen.a11y.code(code)}>
         <Text allowFontScaling={false} style={[textStyle("eyebrow", level), { color: c.textOnLaminateSecondary }]}>
           {strings.crewScreen.codeLabel}
         </Text>
