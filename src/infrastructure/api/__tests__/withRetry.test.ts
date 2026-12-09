@@ -1,5 +1,5 @@
 import { ApiError } from "../http";
-import { isRetryable, withRetry } from "../withRetry";
+import { fetchJsonWithRetry, isRetryable, withRetry } from "../withRetry";
 
 describe("isRetryable", () => {
   it("ponawia TIMEOUT i NETWORK", () => {
@@ -72,5 +72,33 @@ describe("withRetry", () => {
 
     await expect(withRetry(request)).rejects.toMatchObject({ code: "PARSE" });
     expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("fetchJsonWithRetry", () => {
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    global.fetch = originalFetch;
+  });
+
+  it("ponawia fetch po braku sieci i zwraca JSON z drugiej próby", async () => {
+    const ok: Partial<Response> = { ok: true, status: 200, json: () => Promise.resolve({ a: 1 }) };
+    const fetchMock = jest
+      .fn<Promise<Response>, Parameters<typeof fetch>>()
+      .mockRejectedValueOnce(new TypeError("Network request failed"))
+      .mockResolvedValueOnce(ok as Response);
+    global.fetch = fetchMock;
+
+    const result = fetchJsonWithRetry("https://example.test/data");
+    await jest.advanceTimersByTimeAsync(500);
+
+    await expect(result).resolves.toEqual({ a: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

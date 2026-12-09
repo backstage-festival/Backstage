@@ -1,4 +1,4 @@
-import { ApiError } from "./http";
+import { ApiError, fetchJson } from "./http";
 
 const MAX_ATTEMPTS = 3;
 const BASE_DELAY_MS = 500;
@@ -32,4 +32,8 @@ export async function withRetry<T>(request: () => Promise<T>): Promise<T> {
     }
   }
   throw new Error("unreachable");
+}
+
+export function fetchJsonWithRetry(url: string): Promise<unknown> {
+  return withRetry(() => fetchJson(url));
 }
