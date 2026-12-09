@@ -217,6 +217,11 @@ export const strings = {
     navigation: "Główna nawigacja",
     /** „Ekipa, 3 z 5” – no „karta”: TalkBack adds the role word itself (role „tab”). */
     tab: (title: string, position: number, total: number) => `${title}, ${position} z ${total}`,
+    /** CountBadge tone „new”; shown uppercase by the text style („NOWE”). */
+    badgeNew: "Nowe",
+    /** „Ekipa, 2 wiadomości w kolejce, 3 z 5” – the badge is hidden from TalkBack, the tab reads the count. */
+    queued: (title: string, n: number, position: number, total: number) =>
+      `${title}, ${n} ${messagesWord(n)} w kolejce, ${position} z ${total}`,
   },
 
   screen: {
